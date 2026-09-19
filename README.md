@@ -17,20 +17,19 @@ Android client for **Convene** — conference operations (venues, events, transp
 
 ## What's Implemented
 
-### Phase 0
-- Convene Material 3 theme (Google Blue accent `#1A73E8`, background `#F8F9FA`)
-- Hilt session (`ConveneSession`)
-- Auth gate placeholder (Welcome → Hub placeholder)
-
-### Planned (mirror iOS)
-Bottom tabs: **Hub** · **Transport** · **Stay** · **Finance** · **PR**
+- Convene Material 3 theme and Hilt-backed session/authentication
+- Navigation 3 with retained back stacks for **Hub** · **Transport** · **Stay** · **Finance** · **PR**
+- Hub venue/event carousels, search, detail navigation, event check-in entries, and Staff directory
+- Cab administration, accommodation pools/rooms, procurements/bills, and poster review surfaces
+- Shared status, notification, staff-assignment, and review components
+- Deterministic in-memory mocks with UUIDs shared with the iOS app
 
 ### Not yet wired
 - Real `convene-platform` API, RBAC, push, offline sync
 
 ## Mock credentials
 
-- Any email/password signs in (Phase 1+)
+- Any valid email and non-empty password signs in
 - `firsttime@example.com` → OTP challenge; code `123456`
 
 ## Build / test / run (Pixel_9)
