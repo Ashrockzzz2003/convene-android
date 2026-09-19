@@ -47,3 +47,5 @@ adb shell pidof com.ashapps.convene
 ## Performance
 
 Mock latency defaults to **0ms** (`DebugMockLatency.enabled = false`). Tab stacks are retained; lists use Lazy* with stable keys.
+
+Release builds enable R8 full mode (`optimization { enable = true }`). Run `./gradlew :app:analyzeReleaseR8Config` to inspect keep-rule impact.
