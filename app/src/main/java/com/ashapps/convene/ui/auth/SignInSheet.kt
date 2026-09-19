@@ -147,6 +147,7 @@ fun SignInSheet(
             iconEdge = PrimaryButtonIconEdge.Trailing,
             isLoading = state.isSubmitting,
             enabled = state.canSubmit,
+            modifier = Modifier.testTag("sign_in_submit"),
         )
     }
 
