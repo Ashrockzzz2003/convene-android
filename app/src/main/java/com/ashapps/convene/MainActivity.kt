@@ -5,7 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.ashapps.convene.di.ConveneSession
-import com.ashapps.convene.ui.RootPlaceholder
+import com.ashapps.convene.ui.RootScreen
 import com.ashapps.convene.ui.theme.ConveneTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ConveneTheme {
-                RootPlaceholder(session = session)
+                RootScreen(session = session)
             }
         }
     }

@@ -1,0 +1,37 @@
+package com.ashapps.convene.navigation
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Hotel
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+enum class MainTab(
+    val title: String,
+    val icon: ImageVector,
+) {
+    Hub("Hub", Icons.Filled.GridView),
+    Transport("Transport", Icons.Filled.DirectionsCar),
+    Stay("Stay", Icons.Filled.Hotel),
+    Finance("Finance", Icons.Filled.CurrencyRupee),
+    PR("PR", Icons.Filled.Campaign),
+}
+
+@Serializable
+data object HubHome : NavKey
+
+@Serializable
+data object TransportHome : NavKey
+
+@Serializable
+data object StayHome : NavKey
+
+@Serializable
+data object FinanceHome : NavKey
+
+@Serializable
+data object PrHome : NavKey
