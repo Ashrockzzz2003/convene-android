@@ -4,8 +4,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -38,8 +40,7 @@ class AuthFlowTest {
         composeRule.onNodeWithTag("email_field").performTextInput("you@example.com")
         composeRule.onNodeWithTag("password_field").performTextInput("password")
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("sign_in_submit").assertIsDisplayed()
-        composeRule.onNodeWithTag("sign_in_submit").performClick()
+        composeRule.onNodeWithTag("password_field").performImeAction()
         composeRule.waitForIdle()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule
@@ -48,5 +49,13 @@ class AuthFlowTest {
                 .isNotEmpty()
         }
         composeRule.onAllNodes(hasText("Hub"), useUnmergedTree = true)[0].assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasText("Main Auditorium"), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodes(hasText("Main Auditorium"), useUnmergedTree = true)[0].assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Staff directory").performClick()
+        composeRule.onAllNodes(hasText("Staff"), useUnmergedTree = true)[0].assertIsDisplayed()
+        composeRule.onNodeWithText("Meera S.").assertIsDisplayed()
     }
 }
