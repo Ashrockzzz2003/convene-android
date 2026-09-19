@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -31,8 +32,8 @@ class AuthFlowTest {
     fun welcome_signIn_showsHub() {
         composeRule.onNodeWithText("Convene").assertIsDisplayed()
         composeRule.onNodeWithText("Sign In").performClick()
-        composeRule.onNodeWithText("Email", useUnmergedTree = true).performTextInput("you@example.com")
-        composeRule.onNodeWithText("Password", useUnmergedTree = true).performTextInput("password")
+        composeRule.onNodeWithTag("email_field").performTextInput("you@example.com")
+        composeRule.onNodeWithTag("password_field").performTextInput("password")
         composeRule.onAllNodesWithText("Sign In").get(1).performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodes(hasText("Hub")).fetchSemanticsNodes().isNotEmpty()
