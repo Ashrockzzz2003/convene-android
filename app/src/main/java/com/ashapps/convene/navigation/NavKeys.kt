@@ -35,3 +35,16 @@ data object FinanceHome : NavKey
 
 @Serializable
 data object PrHome : NavKey
+
+@Serializable data object StaffDirectory : NavKey
+@Serializable data object AllVenues : NavKey
+@Serializable data object AllEvents : NavKey
+@Serializable data class VenueDetail(val id: String) : NavKey
+@Serializable data class EventDetail(val id: String) : NavKey
+@Serializable data class EventEntries(val id: String) : NavKey
+@Serializable data class TransportDetail(val id: String) : NavKey
+@Serializable data class PoolDetail(val id: String) : NavKey
+@Serializable data class RoomDetail(val poolId: String, val roomId: String) : NavKey
+@Serializable data class ProcurementDetail(val id: String) : NavKey
+@Serializable data class BillDetail(val id: String) : NavKey
+@Serializable data class PosterDetail(val id: String) : NavKey
