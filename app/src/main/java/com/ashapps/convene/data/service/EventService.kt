@@ -1,0 +1,91 @@
+package com.ashapps.convene.data.service
+
+import com.ashapps.convene.data.model.*
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+interface EventService {
+    suspend fun fetchEvents(): List<HubEventItem>
+    suspend fun fetchEvent(id: UUID): HubEventItem
+    suspend fun fetchEntries(eventId: UUID): List<EventEntry>
+    suspend fun fetchRegisteredAttendees(eventId: UUID): List<RegisteredAttendee>
+    suspend fun addAdHocEntry(eventId: UUID, draft: EventEntryDraft, enteredBy: String): EventEntry
+    suspend fun addRegisteredEntries(eventId: UUID, attendeeIds: List<UUID>, gateNote: String?, enteredBy: String): List<EventEntry>
+    suspend fun updateEntry(id: UUID, eventId: UUID, draft: EventEntryDraft): EventEntry
+    suspend fun removeEntry(id: UUID, eventId: UUID)
+}
+@Singleton
+class MockEventService @Inject constructor() : EventService {
+    private val lock = Mutex()
+    private val keynoteId = MockVenueCatalog.events.first().id
+    private val roster = mutableMapOf(
+        keynoteId to mutableListOf(
+            RegisteredAttendee(uuid("B1000001-0000-4000-8000-000000000001"), keynoteId, "Priya Nair", "priya@example.com", "Amrita"),
+            RegisteredAttendee(uuid("B1000002-0000-4000-8000-000000000002"), keynoteId, "Arjun Das", "arjun@example.com", "Sponsor desk"),
+            RegisteredAttendee(uuid("B1000003-0000-4000-8000-000000000003"), keynoteId, "Neha Iyer", "neha@example.com", "IEEE"),
+            RegisteredAttendee(uuid("B1000004-0000-4000-8000-000000000004"), keynoteId, "Vikram Shah", "vikram@example.com", "Alumni"),
+        ),
+    )
+    private val entries = mutableMapOf<UUID, MutableList<EventEntry>>(
+        keynoteId to mutableListOf(
+            EventEntry(uuid("EE000001-0000-4000-8000-000000000001"), keynoteId, EntryKind.REGISTERED, uuid("B1000001-0000-4000-8000-000000000001"), "Priya Nair", email = "priya@example.com", organization = "Amrita", enteredBy = "Registration"),
+            EventEntry(uuid("EE000002-0000-4000-8000-000000000002"), keynoteId, EntryKind.REGISTERED, uuid("B1000002-0000-4000-8000-000000000002"), "Arjun Das", organization = "Sponsor desk", enteredBy = "Registration"),
+            EventEntry(uuid("EE000003-0000-4000-8000-000000000003"), keynoteId, EntryKind.AD_HOC, attendeeName = "Sanjay Gupta", organization = "City Press", gateNote = "Walk-in press pass", enteredBy = "Gate desk"),
+        ),
+    )
+    override suspend fun fetchEvents() = MockVenueService().fetchUpcomingEvents()
+    override suspend fun fetchEvent(id: UUID) = fetchEvents().first { it.event.id == id }
+    override suspend fun fetchEntries(eventId: UUID) = lock.withLock { entries[eventId].orEmpty().sortedByDescending { it.enteredAt } }
+    override suspend fun fetchRegisteredAttendees(eventId: UUID) = lock.withLock {
+        roster.getOrPut(eventId) {
+            mutableListOf(
+                RegisteredAttendee(eventId = eventId, name = "Guest One", email = "guest1@example.com", organization = "Walk-up"),
+                RegisteredAttendee(eventId = eventId, name = "Guest Two", email = "guest2@example.com"),
+            )
+        }.toList()
+    }
+    override suspend fun addAdHocEntry(eventId: UUID, draft: EventEntryDraft, enteredBy: String) = lock.withLock {
+        require(draft.attendeeName.isNotBlank())
+        EventEntry(eventId = eventId, kind = EntryKind.AD_HOC, attendeeName = draft.attendeeName.trim(), email = draft.email.ifBlank { null }, organization = draft.organization.ifBlank { null }, gateNote = draft.gateNote.ifBlank { null }, enteredBy = enteredBy)
+            .also { entries.getOrPut(eventId) { mutableListOf() } += it }
+    }
+    override suspend fun addRegisteredEntries(eventId: UUID, attendeeIds: List<UUID>, gateNote: String?, enteredBy: String) = lock.withLock {
+        val list = roster[eventId].orEmpty()
+        val existing = entries.getOrPut(eventId) { mutableListOf() }
+        val added = attendeeIds.map { attendeeId ->
+            val attendee = list.firstOrNull { it.id == attendeeId } ?: error("Attendee not found.")
+            check(existing.none { it.registeredAttendeeId == attendeeId }) { "${attendee.name} already checked in." }
+            EventEntry(
+                eventId = eventId,
+                kind = EntryKind.REGISTERED,
+                registeredAttendeeId = attendee.id,
+                attendeeName = attendee.name,
+                email = attendee.email,
+                organization = attendee.organization,
+                gateNote = gateNote?.ifBlank { null },
+                enteredBy = enteredBy,
+            )
+        }
+        existing += added
+        added
+    }
+    override suspend fun updateEntry(id: UUID, eventId: UUID, draft: EventEntryDraft) = lock.withLock {
+        require(draft.attendeeName.isNotBlank())
+        val list = entries[eventId] ?: error("Entry not found.")
+        val index = list.indexOfFirst { it.id == id }.also { check(it >= 0) }
+        list[index] = list[index].copy(
+            attendeeName = draft.attendeeName.trim(),
+            email = draft.email.ifBlank { null },
+            organization = draft.organization.ifBlank { null },
+            gateNote = draft.gateNote.ifBlank { null },
+            updatedAt = System.currentTimeMillis(),
+        )
+        list[index]
+    }
+    override suspend fun removeEntry(id: UUID, eventId: UUID) = lock.withLock {
+        check(entries[eventId]?.removeAll { it.id == id } == true) { "Entry not found." }
+    }
+}

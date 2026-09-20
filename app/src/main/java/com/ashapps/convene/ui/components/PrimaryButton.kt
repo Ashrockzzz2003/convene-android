@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +26,7 @@ import com.ashapps.convene.ui.theme.ConveneSize
 
 enum class PrimaryButtonIconEdge { Leading, Trailing }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PrimaryButton(
     title: String,
@@ -35,13 +37,17 @@ fun PrimaryButton(
     isLoading: Boolean = false,
     enabled: Boolean = true,
 ) {
+    val iconSize = 20.dp
     Button(
         onClick = onClick,
+        shapes = ButtonDefaults.shapes(
+            shape = RoundedCornerShape(ConveneRadius.pill),
+            pressedShape = RoundedCornerShape(ConveneRadius.xl),
+        ),
         enabled = enabled && !isLoading,
         modifier = modifier
             .fillMaxWidth()
             .height(ConveneSize.controlHeight),
-        shape = RoundedCornerShape(ConveneRadius.pill),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -54,17 +60,16 @@ fun PrimaryButton(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.then(if (isLoading) Modifier else Modifier),
             ) {
                 if (!isLoading) {
                     if (icon != null && iconEdge == PrimaryButtonIconEdge.Leading) {
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize))
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(title, style = MaterialTheme.typography.bodyLarge)
+                    Text(title, style = MaterialTheme.typography.labelLarge)
                     if (icon != null && iconEdge == PrimaryButtonIconEdge.Trailing) {
                         Spacer(Modifier.width(8.dp))
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize))
                     }
                 }
             }

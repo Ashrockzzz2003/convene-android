@@ -23,5 +23,6 @@ object ConveneRadius {
 
 object ConveneSize {
     val controlHeight = 48.dp
-    val fieldHeight = 48.dp
+    /** Compact auth / form row height (below default TextField 56.dp). */
+    val fieldHeight = 44.dp
 }

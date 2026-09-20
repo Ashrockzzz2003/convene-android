@@ -12,17 +12,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.ashapps.convene.ui.theme.GoogleBlue
-import com.ashapps.convene.ui.theme.GoogleGreen
-import com.ashapps.convene.ui.theme.GoogleRed
-import com.ashapps.convene.ui.theme.GoogleYellow
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -34,13 +33,17 @@ fun PulsingDottedLogo(
     modifier: Modifier = Modifier,
     diameter: Dp = 116.dp,
 ) {
-    val brandColors = listOf(GoogleBlue, GoogleRed, GoogleYellow, GoogleGreen)
+    val scheme = MaterialTheme.colorScheme
+    val brandColors = remember(scheme) {
+        listOf(scheme.primary, scheme.error, scheme.tertiary, scheme.secondary)
+    }
+    val iconTint = scheme.primary
     val transition = rememberInfiniteTransition(label = "logo")
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2500, easing = LinearEasing),
+            animation = tween(durationMillis = 1800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "phase",
@@ -63,7 +66,7 @@ fun PulsingDottedLogo(
                 val angle = fraction * 2f * PI.toFloat() - PI.toFloat() / 2f
                 val x = center.x + cos(angle) * ringRadius
                 val y = center.y + sin(angle) * ringRadius
-                val color = brandColors[index % brandColors.size]
+                val color: Color = brandColors[index % brandColors.size]
                 val scale = 0.75f + 0.6f * intensity
                 drawCircle(
                     color = color.copy(alpha = 0.25f + 0.75f * intensity),
@@ -75,7 +78,7 @@ fun PulsingDottedLogo(
         Icon(
             imageVector = Icons.Filled.AltRoute,
             contentDescription = null,
-            tint = GoogleBlue,
+            tint = iconTint,
             modifier = Modifier.size(diameter * 0.3f),
         )
     }

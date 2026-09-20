@@ -1,0 +1,200 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.ashapps.convene.ui.accommodation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.ashapps.convene.data.model.AccommodationRoom
+import com.ashapps.convene.data.model.AccommodationRoomDraft
+import com.ashapps.convene.data.model.RoomAllotment
+import com.ashapps.convene.ui.components.DetailCallout
+import com.ashapps.convene.ui.components.DetailContentScaffold
+import com.ashapps.convene.ui.components.DetailHeroCard
+import com.ashapps.convene.ui.components.DetailHeroHeader
+import com.ashapps.convene.ui.components.DetailMetricRow
+import com.ashapps.convene.ui.components.DetailMetricTile
+import com.ashapps.convene.ui.components.DetailPrimaryAction
+import com.ashapps.convene.ui.components.DetailSecondaryAction
+import com.ashapps.convene.ui.components.DetailSectionLabel
+import com.ashapps.convene.ui.components.EmptyState
+import com.ashapps.convene.ui.components.InitialsAvatar
+import com.ashapps.convene.ui.components.OpsSection
+import com.ashapps.convene.ui.components.StatusTone
+import com.ashapps.convene.ui.theme.ConveneSpacing
+import com.ashapps.convene.ui.util.formatDayTime
+import java.util.UUID
+
+@Composable
+fun RoomDetailScreen(
+    poolId: UUID,
+    room: AccommodationRoom,
+    onBack: () -> Unit,
+    onStatus: () -> Unit = {},
+    onNotify: () -> Unit = {},
+    viewModel: StayViewModel = hiltViewModel(),
+) {
+    var showAssign by remember { mutableStateOf(false) }
+    var showEdit by remember { mutableStateOf(false) }
+    val available = room.availableBeds > 0
+    DetailContentScaffold("Stay › Room", onBack, subtitle = room.floor) {
+        LazyColumn(
+            contentPadding = PaddingValues(ConveneSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
+        ) {
+            item {
+                DetailHeroCard {
+                    DetailHeroHeader(
+                        title = "Room ${room.number}",
+                        overline = room.type.name.replace('_', ' '),
+                        status = if (available) "Available" else "Full",
+                        statusTone = if (available) StatusTone.Positive else StatusTone.Critical,
+                    )
+                    Text(
+                        "${room.floor} · ${room.allotments.size}/${room.capacity} beds filled",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            item {
+                DetailMetricRow {
+                    DetailMetricTile("Capacity", room.capacity.toString(), StatusTone.Info)
+                    DetailMetricTile("Available", room.availableBeds.toString(), StatusTone.Positive)
+                    DetailMetricTile("Guests", room.allotments.size.toString(), StatusTone.Attention)
+                }
+            }
+            if (room.notes.isNotBlank()) item { DetailCallout(room.notes) }
+            item { OpsSection(onStatus = onStatus, onNotify = onNotify) }
+            if (available) {
+                item { DetailPrimaryAction("Assign guest", onClick = { showAssign = true }) }
+            }
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
+                ) {
+                    DetailSecondaryAction(
+                        "Edit room",
+                        onClick = { showEdit = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                    DetailSecondaryAction(
+                        "Delete",
+                        onClick = {
+                            viewModel.deleteRoom(poolId, room.id)
+                            onBack()
+                        },
+                        modifier = Modifier.weight(1f),
+                        critical = true,
+                    )
+                }
+            }
+            item { DetailSectionLabel("Guests · ${room.allotments.size}") }
+            items(room.allotments, key = { it.id }) { allotment ->
+                GuestCard(
+                    allotment = allotment,
+                    onUnassign = { viewModel.unassign(poolId, room.id, allotment.id) },
+                )
+            }
+            if (room.allotments.isEmpty()) item { EmptyState("No guests assigned to this room.") }
+        }
+    }
+    if (showAssign) {
+        ModalBottomSheet(onDismissRequest = { showAssign = false }) {
+            AssignGuestSheet { guest, notes ->
+                viewModel.assignGuest(poolId, room.id, guest, notes)
+                showAssign = false
+            }
+        }
+    }
+    if (showEdit) {
+        ModalBottomSheet(onDismissRequest = { showEdit = false }) {
+            AccommodationRoomFormSheet(
+                title = "Edit room",
+                submitLabel = "Save changes",
+                initial = AccommodationRoomDraft(room.number, room.floor, room.type, room.capacity, room.notes),
+            ) { draft ->
+                viewModel.saveRoomDraft(poolId, draft, room.id)
+                showEdit = false
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuestCard(
+    allotment: RoomAllotment,
+    onUnassign: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            Modifier.padding(ConveneSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InitialsAvatar(allotment.guest.name)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(allotment.guest.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        allotment.guest.email,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Allotted ${formatDayTime(allotment.allottedAt)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            allotment.notes?.takeIf { it.isNotBlank() }?.let { note ->
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(
+                            horizontal = ConveneSpacing.md,
+                            vertical = ConveneSpacing.sm,
+                        ),
+                    )
+                }
+            }
+            TextButton(onClick = onUnassign) {
+                Text("Unassign", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}

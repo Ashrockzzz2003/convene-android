@@ -58,4 +58,18 @@ class OperationsServicesTest {
         assertEquals(18_750_000L, MockFinanceService().fetchProcurements().first().amount.paise)
         assertEquals("Main entrance banner", MockPosterService().fetchPosters().first().title)
     }
+
+    /** Guards post-login crash: every mock service must construct with valid UUID seeds. */
+    @Test fun allMockServicesConstruct() {
+        MockStaffService()
+        MockStatusUpdateService()
+        MockNotifyService()
+        MockVenueService()
+        MockEventService()
+        MockTransportService()
+        MockAccommodationService()
+        MockFinanceService()
+        MockPosterService()
+        assertEquals(4, MockVenueCatalog.venues.size)
+    }
 }

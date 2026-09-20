@@ -1,6 +1,5 @@
 package com.ashapps.convene.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +9,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -24,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ashapps.convene.ui.theme.ConveneRadius
 import com.ashapps.convene.ui.theme.ConveneSpacing
 
 @Composable
@@ -32,14 +32,27 @@ fun StatusCapsule(
     text: String,
     tint: Color,
     modifier: Modifier = Modifier,
+    containerColor: Color = tint.copy(alpha = 0.22f),
 ) {
-    Box(
-        modifier = modifier
-            .background(tint.copy(alpha = 0.15f), RoundedCornerShape(ConveneRadius.pill))
-            .padding(horizontal = ConveneSpacing.sm, vertical = ConveneSpacing.xxs),
-    ) {
-        Text(text = text, color = tint, style = MaterialTheme.typography.labelMedium)
-    }
+    AssistChip(
+        onClick = {},
+        modifier = modifier,
+        enabled = false,
+        label = {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        },
+        colors = AssistChipDefaults.assistChipColors(
+            disabledContainerColor = containerColor,
+            disabledLabelColor = tint,
+        ),
+        border = AssistChipDefaults.assistChipBorder(
+            enabled = false,
+            disabledBorderColor = tint.copy(alpha = 0.35f),
+        ),
+    )
 }
 
 @Composable
@@ -119,7 +132,11 @@ fun SectionHeader(
         }
         if (onViewAll != null) {
             TextButton(onClick = onViewAll) {
-                Text("View All ›")
+                Text(
+                    text = "View All ›",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
     }
@@ -131,18 +148,32 @@ fun ReviewProgressRail(
     currentIndex: Int,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.sm)) {
         steps.forEachIndexed { index, step ->
-            Text(
-                text = step,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (index <= currentIndex) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+            val active = index <= currentIndex
+            val current = index == currentIndex
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = MaterialTheme.shapes.medium,
+                color = when {
+                    current -> MaterialTheme.colorScheme.primaryContainer
+                    active -> MaterialTheme.colorScheme.secondaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
                 },
-                fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal,
-            )
+                contentColor = when {
+                    current -> MaterialTheme.colorScheme.onPrimaryContainer
+                    active -> MaterialTheme.colorScheme.onSecondaryContainer
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            ) {
+                Text(
+                    text = step,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = ConveneSpacing.sm, vertical = ConveneSpacing.sm),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
