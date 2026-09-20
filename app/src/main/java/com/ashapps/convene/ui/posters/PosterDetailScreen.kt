@@ -536,7 +536,12 @@ private fun openAttachment(
     onRefresh: (UUID, (String) -> Unit) -> Unit,
 ) {
     fun open(url: String) {
-        val ok = openPresignedInOtherApp(context, url, mimeForAttachmentKind(file.kind.name))
+        val ok = openPresignedInOtherApp(
+            context = context,
+            url = url,
+            mimeType = mimeForAttachmentKind(file.kind.name),
+            displayName = file.name,
+        )
         if (!ok) {
             // no-op; caller surfaces errors via view model when refresh fails
         }
