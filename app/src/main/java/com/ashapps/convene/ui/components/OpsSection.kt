@@ -30,10 +30,28 @@ fun OpsSection(
     onStaff: (() -> Unit)? = null,
     onEntries: (() -> Unit)? = null,
     entryCount: Int = 0,
+    onPosters: (() -> Unit)? = null,
+    onProposePoster: (() -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm)) {
         DetailSectionLabel("Ops")
         Column(verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm)) {
+            if (onProposePoster != null) {
+                OpsRow(
+                    title = "Propose poster",
+                    supporting = "Start a PR artwork request",
+                    icon = Icons.Outlined.Campaign,
+                    onClick = onProposePoster,
+                )
+            }
+            if (onPosters != null) {
+                OpsRow(
+                    title = "Posters",
+                    supporting = "Artwork for this place",
+                    icon = Icons.Outlined.Groups,
+                    onClick = onPosters,
+                )
+            }
             if (onEntries != null) {
                 OpsRow(
                     title = "Entries",

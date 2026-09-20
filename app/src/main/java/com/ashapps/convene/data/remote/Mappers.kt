@@ -5,6 +5,10 @@ import com.ashapps.convene.data.model.AccommodationPool
 import com.ashapps.convene.data.model.AccommodationPoolStatus
 import com.ashapps.convene.data.model.AccommodationRoom
 import com.ashapps.convene.data.model.AccommodationRoomType
+import com.ashapps.convene.data.model.ApprovalDecisionStatus
+import com.ashapps.convene.data.model.ApprovalReviewSummary
+import com.ashapps.convene.data.model.ApprovalReviewer
+import com.ashapps.convene.data.model.ApprovalReviewerKind
 import com.ashapps.convene.data.model.CabTask
 import com.ashapps.convene.data.model.EntryKind
 import com.ashapps.convene.data.model.EventEntry
@@ -12,6 +16,15 @@ import com.ashapps.convene.data.model.EventSpeaker
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.OrgMembership
 import com.ashapps.convene.data.model.PickupLocation
+import com.ashapps.convene.data.model.Poster
+import com.ashapps.convene.data.model.PosterAttachment
+import com.ashapps.convene.data.model.PosterAttachmentDownload
+import com.ashapps.convene.data.model.PosterAttachmentKind
+import com.ashapps.convene.data.model.PosterComment
+import com.ashapps.convene.data.model.PosterStatus
+import com.ashapps.convene.data.model.PosterTimelineEvent
+import com.ashapps.convene.data.model.PosterTimelineKind
+import com.ashapps.convene.data.model.PosterType
 import com.ashapps.convene.data.model.RegisteredAttendee
 import com.ashapps.convene.data.model.RoomAllotment
 import com.ashapps.convene.data.model.SelfAccommodationState
@@ -168,6 +181,7 @@ fun StatusTargetType.toApiTargetType(): String = when (this) {
     StatusTargetType.TRANSPORT -> "transport_request"
     StatusTargetType.ACCOMMODATION_POOL -> "accommodation_pool"
     StatusTargetType.ACCOMMODATION_ROOM -> "accommodation_room"
+    StatusTargetType.POSTER -> "poster"
     else -> name.lowercase()
 }
 
@@ -177,6 +191,7 @@ fun String?.toStatusTargetType(): StatusTargetType = when (this?.lowercase()) {
     "transport_request" -> StatusTargetType.TRANSPORT
     "accommodation_pool" -> StatusTargetType.ACCOMMODATION_POOL
     "accommodation_room" -> StatusTargetType.ACCOMMODATION_ROOM
+    "poster" -> StatusTargetType.POSTER
     else -> StatusTargetType.VENUE
 }
 
@@ -406,3 +421,138 @@ fun ApiEventEntryDto.toEventEntry(): EventEntry =
         enteredAt = parseApiInstantMillis(enteredAt),
         updatedAt = parseApiInstantMillis(updatedAt ?: enteredAt),
     )
+
+fun String?.toApprovalReviewerKind(): ApprovalReviewerKind = when (this?.uppercase()) {
+    "PR_ADMIN" -> ApprovalReviewerKind.PR_ADMIN
+    "MANDATORY" -> ApprovalReviewerKind.MANDATORY
+    "OPTIONAL" -> ApprovalReviewerKind.OPTIONAL
+    else -> ApprovalReviewerKind.UNKNOWN
+}
+
+fun String?.toApprovalDecisionStatus(): ApprovalDecisionStatus = when (this?.uppercase()) {
+    "APPROVED" -> ApprovalDecisionStatus.APPROVED
+    "REJECTED" -> ApprovalDecisionStatus.REJECTED
+    else -> ApprovalDecisionStatus.PENDING
+}
+
+fun ApiApprovalReviewerDto.toApprovalReviewer(): ApprovalReviewer =
+    ApprovalReviewer(
+        userId = UUID.fromString(userId),
+        name = name.orEmpty(),
+        kind = kind.toApprovalReviewerKind(),
+        status = status.toApprovalDecisionStatus(),
+        reason = reason,
+        decidedAt = decidedAt?.let { parseExpiresAtMillis(it) },
+        orgSlug = orgSlug,
+        roleName = roleName,
+        stage = stage,
+    )
+
+fun ApiApprovalReviewSummaryDto.toApprovalReviewSummary(): ApprovalReviewSummary =
+    ApprovalReviewSummary(
+        prAdminApprovalRequired = prAdminApprovalRequired,
+        prAdminApproved = prAdminApproved,
+        currentStage = currentStage,
+        mandatoryDone = mandatoryDone,
+        financeApproved = financeApproved,
+        verticalSkipped = verticalSkipped,
+    )
+
+fun String?.toPosterType(): PosterType = runCatching {
+    PosterType.valueOf(this?.uppercase() ?: "BANNER")
+}.getOrDefault(PosterType.BANNER)
+
+fun String?.toPosterStatus(): PosterStatus = runCatching {
+    PosterStatus.valueOf(this?.uppercase() ?: "DRAFT")
+}.getOrDefault(PosterStatus.DRAFT)
+
+fun String?.toPosterAttachmentKind(): PosterAttachmentKind = when (this?.uppercase()) {
+    "PDF" -> PosterAttachmentKind.PDF
+    "VECTOR" -> PosterAttachmentKind.VECTOR
+    else -> PosterAttachmentKind.IMAGE
+}
+
+fun String?.toPosterTimelineKind(): PosterTimelineKind = when (this?.uppercase()) {
+    "EDITED" -> PosterTimelineKind.EDITED
+    "VERSION_UPLOADED" -> PosterTimelineKind.VERSION_UPLOADED
+    "STATUS_CHANGED" -> PosterTimelineKind.STATUS_CHANGED
+    "COMMENT_ADDED" -> PosterTimelineKind.COMMENT_ADDED
+    "REVIEW_RECORDED" -> PosterTimelineKind.REVIEW_RECORDED
+    else -> PosterTimelineKind.CREATED
+}
+
+fun formatSizeLabel(bytes: Long?): String {
+    if (bytes == null || bytes <= 0) return ""
+    val kb = bytes / 1024.0
+    if (kb < 1024) return "%.1f KB".format(kb)
+    return "%.1f MB".format(kb / 1024.0)
+}
+
+fun ApiPosterAttachmentDto.toPosterAttachment(version: Int): PosterAttachment =
+    PosterAttachment(
+        id = runCatching { UUID.fromString(id) }.getOrElse { UUID.randomUUID() },
+        name = name,
+        kind = kind.toPosterAttachmentKind(),
+        version = version,
+        sizeLabel = formatSizeLabel(sizeBytes),
+        sizeBytes = sizeBytes,
+        dimensions = dimensions,
+        uploadedBy = uploadedBy.orEmpty(),
+        downloadUrl = downloadUrl,
+        expiresAt = parseExpiresAtMillis(expiresAt),
+    )
+
+fun ApiPosterAttachmentDownloadDto.toPosterAttachmentDownload(): PosterAttachmentDownload =
+    PosterAttachmentDownload(
+        id = UUID.fromString(id),
+        name = name,
+        kind = kind.toPosterAttachmentKind(),
+        downloadUrl = downloadUrl.orEmpty(),
+        expiresAt = parseExpiresAtMillis(expiresAt),
+    )
+
+fun ApiPosterCommentDto.toPosterComment(version: Int = 1): PosterComment =
+    PosterComment(
+        id = runCatching { UUID.fromString(id) }.getOrElse { UUID.randomUUID() },
+        authorName = authorName.orEmpty().ifBlank { "User" },
+        body = body,
+        version = version,
+        createdAt = parseApiInstantMillis(createdAt),
+    )
+
+fun ApiPosterTimelineDto.toPosterTimelineEvent(): PosterTimelineEvent =
+    PosterTimelineEvent(
+        id = runCatching { UUID.fromString(id) }.getOrElse { UUID.randomUUID() },
+        kind = kind.toPosterTimelineKind(),
+        message = message,
+        detail = detail,
+        occurredAt = parseApiInstantMillis(occurredAt),
+    )
+
+fun ApiPosterDto.toPoster(): Poster {
+    val versionNum = version
+    return Poster(
+        id = UUID.fromString(id),
+        title = title,
+        details = details.orEmpty(),
+        posterType = posterType.toPosterType(),
+        status = status.toPosterStatus(),
+        venueName = venueName.orEmpty(),
+        eventName = eventName,
+        orgId = orgId,
+        venueId = venueId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        eventId = eventId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        requestedBy = "",
+        requestedByUserId = requestedByUserId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        assignedDesigner = assignedDesigner,
+        rejectionReason = rejectionReason,
+        version = versionNum,
+        dueAt = dueAt?.let { parseExpiresAtMillis(it) },
+        attachments = attachments.map { it.toPosterAttachment(versionNum) },
+        comments = comments.map { it.toPosterComment(versionNum) },
+        timeline = timeline.map { it.toPosterTimelineEvent() },
+        reviewers = reviewers.map { it.toApprovalReviewer() },
+        reviewSummary = reviewSummary?.toApprovalReviewSummary(),
+        updatedAt = parseApiInstantMillis(updatedAt ?: createdAt),
+    )
+}

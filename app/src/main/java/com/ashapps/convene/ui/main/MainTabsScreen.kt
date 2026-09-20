@@ -52,6 +52,7 @@ import com.ashapps.convene.ui.hub.HubScreen
 import com.ashapps.convene.ui.hub.HubViewModel
 import com.ashapps.convene.ui.notify.NotifyScreen
 import com.ashapps.convene.ui.posters.PosterDetailScreen
+import com.ashapps.convene.ui.posters.PosterFormSheet
 import com.ashapps.convene.ui.posters.PosterListScreen
 import com.ashapps.convene.ui.posters.PostersViewModel
 import com.ashapps.convene.ui.staff.StaffAssignmentsScreen
@@ -154,7 +155,8 @@ fun MainTabsScreen(
     val tasks = transportState.tasks
     val stayState by stayViewModel.state.collectAsStateWithLifecycle()
     val financeState by financeViewModel.state.collectAsStateWithLifecycle()
-    val posters by postersViewModel.posters.collectAsStateWithLifecycle()
+    val posterState by postersViewModel.state.collectAsStateWithLifecycle()
+    val posters = posterState.posters
     val eventEntries by entriesViewModel.entries.collectAsStateWithLifecycle()
     val eventRoster by entriesViewModel.roster.collectAsStateWithLifecycle()
 
@@ -259,6 +261,8 @@ fun MainTabsScreen(
                             onStatus = { hubStack.add(StatusTimeline(StatusTargetType.VENUE.name, venue.id.toString())) },
                             onStaff = { hubStack.add(StaffAssignments(StatusTargetType.VENUE.name, venue.id.toString())) },
                             onNotify = { hubStack.add(NotifyTarget(StatusTargetType.VENUE.name, venue.id.toString())) },
+                            onPosters = { hubStack.add(VenuePosters(venue.id.toString())) },
+                            onProposePoster = { hubStack.add(ProposePoster(venueId = venue.id.toString())) },
                             canEditVenue = canVenueWrite,
                             viewModel = hubViewModel,
                         )
@@ -279,6 +283,15 @@ fun MainTabsScreen(
                             onStatus = { hubStack.add(StatusTimeline(StatusTargetType.EVENT.name, key.id)) },
                             onStaff = { hubStack.add(StaffAssignments(StatusTargetType.EVENT.name, key.id)) },
                             onNotify = { hubStack.add(NotifyTarget(StatusTargetType.EVENT.name, key.id)) },
+                            onPosters = { hubStack.add(EventPosters(key.id)) },
+                            onProposePoster = {
+                                hubStack.add(
+                                    ProposePoster(
+                                        venueId = item.event.venueId.toString(),
+                                        eventId = key.id,
+                                    ),
+                                )
+                            },
                         )
                     }
                 }
@@ -294,6 +307,53 @@ fun MainTabsScreen(
                         onUpdate = entriesViewModel::update,
                         onRemove = entriesViewModel::remove,
                     )
+                }
+                entry<VenuePosters> { key ->
+                    val venueId = UUID.fromString(key.venueId)
+                    LaunchedEffect(venueId) { postersViewModel.load(venueId = venueId) }
+                    PosterListScreen(
+                        onPoster = { hubStack.add(PosterDetail(it.toString())) },
+                        viewModel = postersViewModel,
+                        title = "Hub › Posters",
+                        subtitle = "Venue",
+                    )
+                }
+                entry<EventPosters> { key ->
+                    val eventId = UUID.fromString(key.eventId)
+                    LaunchedEffect(eventId) { postersViewModel.load(eventId = eventId) }
+                    PosterListScreen(
+                        onPoster = { hubStack.add(PosterDetail(it.toString())) },
+                        viewModel = postersViewModel,
+                        title = "Hub › Posters",
+                        subtitle = "Event",
+                    )
+                }
+                entry<ProposePoster> { key ->
+                    val venue = hubState.venues.firstOrNull { it.id.toString() == key.venueId }
+                    val event = hubState.events.firstOrNull { it.event.id.toString() == key.eventId }
+                    androidx.compose.material3.ModalBottomSheet(
+                        onDismissRequest = { hubStack.removeLastOrNull() },
+                    ) {
+                        PosterFormSheet(
+                            initial = com.ashapps.convene.data.model.PosterDraft(
+                                title = "",
+                                details = "",
+                                posterType = com.ashapps.convene.data.model.PosterType.BANNER,
+                                venueId = key.venueId?.let { UUID.fromString(it) },
+                                eventId = key.eventId?.let { UUID.fromString(it) },
+                                venueName = venue?.name.orEmpty(),
+                                eventName = event?.event?.name,
+                                lockVenueEvent = true,
+                            ),
+                            venues = posterState.venues,
+                            canPickVenue = false,
+                            title = "Propose poster",
+                            onSave = { draft ->
+                                postersViewModel.create(draft)
+                                hubStack.removeLastOrNull()
+                            },
+                        )
+                    }
                 }
                 entry<StatusTimeline> { key ->
                     StatusTimelineEditorScreen(type = key.type, id = key.id, onBack = { currentStack.removeLastOrNull() })
@@ -387,20 +447,50 @@ fun MainTabsScreen(
                         )
                     }
                 }
-                entry<PrHome> { PosterListScreen({ prStack.add(PosterDetail(it.toString())) }, postersViewModel) }
+                entry<PrHome> {
+                    LaunchedEffect(Unit) { postersViewModel.load(venueId = null, eventId = null) }
+                    PosterListScreen({ prStack.add(PosterDetail(it.toString())) }, postersViewModel)
+                }
                 entry<PosterDetail> { key ->
-                    posters.firstOrNull { it.id.toString() == key.id }?.let { poster ->
+                    val id = UUID.fromString(key.id)
+                    LaunchedEffect(id) { postersViewModel.loadDetail(id) }
+                    val poster = posterState.selected?.takeIf { it.id == id }
+                        ?: posters.firstOrNull { it.id == id }
+                    if (poster != null) {
                         PosterDetailScreen(
                             poster = poster,
-                            onBack = { prStack.removeLastOrNull() },
-                            onStatus = { prStack.add(StatusTimeline(StatusTargetType.POSTER.name, poster.id.toString())) },
-                            onNotify = { prStack.add(NotifyTarget(StatusTargetType.POSTER.name, poster.id.toString())) },
+                            versions = posterState.versions,
+                            canWrite = posterState.canWrite,
+                            canReview = posterState.canReview,
+                            canActOnReview = posterState.canActOnReview(poster),
+                            uploading = posterState.uploading,
+                            errorMessage = posterState.errorMessage,
+                            onBack = { currentStack.removeLastOrNull() },
+                            onStatus = {
+                                currentStack.add(StatusTimeline(StatusTargetType.POSTER.name, poster.id.toString()))
+                            },
+                            onNotify = {
+                                currentStack.add(NotifyTarget(StatusTargetType.POSTER.name, poster.id.toString()))
+                            },
+                            onStaff = {
+                                currentStack.add(StaffAssignments(StatusTargetType.POSTER.name, poster.id.toString()))
+                            },
                             onSubmit = { postersViewModel.submit(poster.id) },
                             onApprove = { postersViewModel.approve(poster.id) },
                             onReject = { postersViewModel.reject(poster.id, it) },
                             onCancel = { postersViewModel.cancel(poster.id) },
                             onEdit = { postersViewModel.update(poster.id, it) },
                             onComment = { postersViewModel.addComment(poster.id, it) },
+                            onUpload = { bytes, name, mime, kind, dims ->
+                                postersViewModel.upload(poster.id, bytes, name, mime, kind, dims)
+                            },
+                            onAddReviewers = { postersViewModel.addReviewers(poster.id, it) },
+                            onRemoveReviewer = { postersViewModel.removeReviewer(poster.id, it) },
+                            onRefreshAttachment = { attachmentId, onUrl ->
+                                postersViewModel.refreshAttachment(poster.id, attachmentId) { download ->
+                                    onUrl(download.downloadUrl)
+                                }
+                            },
                         )
                     }
                 }

@@ -841,6 +841,158 @@ class HttpApiJourneyTest {
             assertTrue(e.failure is ApiFailure.Unauthorized)
         }
     }
+
+    @Test
+    fun poster_createSubmitApprove_andOptionalReviewStayInReview() = runTest {
+        val posterApi = retrofit.create(PosterApi::class.java)
+        val service = com.ashapps.convene.data.service.HttpPosterService(posterApi, api)
+        val lineage = "d1000002-0000-4000-8000-000000000002"
+        val optionalUser = "a1000002-0000-4000-8000-000000000002"
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"posters":[{"id":"$lineage","version":1,"title":"Stage",
+                "poster_type":"BACKDROP","status":"DRAFT"}]},"error":null}""",
+            ),
+        )
+        assertEquals(1, service.fetchPosters().size)
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$lineage","version":1,"title":"Stage backdrop",
+                "poster_type":"BACKDROP","status":"DRAFT",
+                "review_summary":{"pr_admin_approval_required":true,"pr_admin_approved":false},
+                "reviewers":[]},"error":null}""",
+            ),
+        )
+        val created = service.createPoster(
+            com.ashapps.convene.data.model.PosterDraft(
+                title = "Stage backdrop",
+                details = "x",
+                posterType = com.ashapps.convene.data.model.PosterType.BACKDROP,
+            ),
+            "PR desk",
+        )
+        assertEquals("DRAFT", created.status.name)
+        assertEquals("POST", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$lineage","version":1,"title":"Stage backdrop",
+                "poster_type":"BACKDROP","status":"IN_REVIEW",
+                "review_summary":{"pr_admin_approval_required":true,"pr_admin_approved":false},
+                "reviewers":[]},"error":null}""",
+            ),
+        )
+        assertEquals(
+            com.ashapps.convene.data.model.PosterStatus.IN_REVIEW,
+            service.submitPoster(java.util.UUID.fromString(lineage)).status,
+        )
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$lineage","version":1,"title":"Stage backdrop",
+                "poster_type":"BACKDROP","status":"IN_REVIEW",
+                "review_summary":{"pr_admin_approval_required":true,"pr_admin_approved":false},
+                "reviewers":[{"user_id":"$optionalUser","name":"Bob","kind":"OPTIONAL","status":"PENDING"}]
+                },"error":null}""",
+            ),
+        )
+        val withReviewer = service.addReviewers(
+            java.util.UUID.fromString(lineage),
+            listOf(java.util.UUID.fromString(optionalUser)),
+        )
+        assertEquals(1, withReviewer.reviewers.size)
+        assertEquals("OPTIONAL", withReviewer.reviewers.first().kind.name)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$lineage","version":1,"title":"Stage backdrop",
+                "poster_type":"BACKDROP","status":"IN_REVIEW",
+                "review_summary":{"pr_admin_approval_required":true,"pr_admin_approved":false},
+                "reviewers":[{"user_id":"$optionalUser","name":"Bob","kind":"OPTIONAL","status":"APPROVED"}]
+                },"error":null}""",
+            ),
+        )
+        val afterOptional = service.approvePoster(java.util.UUID.fromString(lineage))
+        assertEquals(com.ashapps.convene.data.model.PosterStatus.IN_REVIEW, afterOptional.status)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$lineage","version":1,"title":"Stage backdrop",
+                "poster_type":"BACKDROP","status":"APPROVED",
+                "review_summary":{"pr_admin_approval_required":true,"pr_admin_approved":true},
+                "reviewers":[
+                  {"user_id":"$optionalUser","name":"Bob","kind":"OPTIONAL","status":"APPROVED"},
+                  {"user_id":"a1000001-0000-4000-8000-000000000001","name":"Ada","kind":"PR_ADMIN","status":"APPROVED"}
+                ]},"error":null}""",
+            ),
+        )
+        assertEquals(
+            com.ashapps.convene.data.model.PosterStatus.APPROVED,
+            service.approvePoster(java.util.UUID.fromString(lineage)).status,
+        )
+    }
+
+    @Test
+    fun poster_reject_andAttachmentRefresh() = runTest {
+        val posterApi = retrofit.create(PosterApi::class.java)
+        val service = com.ashapps.convene.data.service.HttpPosterService(posterApi, api)
+        val lineage = "d1000002-0000-4000-8000-000000000002"
+        val attachmentId = "a1000001-0000-4000-8000-000000000099"
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$lineage","version":2,"title":"Stage",
+                "poster_type":"BACKDROP","status":"REJECTED","rejection_reason":"Fix colors",
+                "review_summary":{"pr_admin_approval_required":true,"pr_admin_approved":false}
+                },"error":null}""",
+            ),
+        )
+        val rejected = service.rejectPoster(java.util.UUID.fromString(lineage), "Fix colors")
+        assertEquals("Fix colors", rejected.rejectionReason)
+        val rejectReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(rejectReq.body.readUtf8().contains("Fix colors"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$attachmentId","name":"art.png","kind":"IMAGE",
+                "download_url":"http://localhost:9000/bucket/art.png",
+                "expires_at":"2099-01-01T00:00:00Z"},"error":null}""",
+            ),
+        )
+        val download = service.refreshAttachmentDownload(
+            java.util.UUID.fromString(lineage),
+            java.util.UUID.fromString(attachmentId),
+        )
+        // Keep signed host in the model; emulator rewrite + Host header happen at image load.
+        assertTrue(download.downloadUrl.contains("localhost:9000"))
+        val prepared = preparePresignedUrl(download.downloadUrl)
+        assertEquals("http://10.0.2.2:9000/bucket/art.png", prepared?.url)
+        assertEquals("localhost:9000", prepared?.signedHostHeader)
+    }
+
+    @Test
+    fun poster_approveForbidden_mapsApiFailure() = runTest {
+        val posterApi = retrofit.create(PosterApi::class.java)
+        val service = com.ashapps.convene.data.service.HttpPosterService(posterApi, api)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setBody(
+                    """{"data":null,"error":{"type":"ERR_KIND_FORBIDDEN",
+                    "code":"ERR_CODE_DEF_INTERNAL",
+                    "description":{"message":"Not allowed"}}}""",
+                ),
+        )
+        try {
+            service.approvePoster(java.util.UUID.fromString("d1000002-0000-4000-8000-000000000002"))
+            error("expected ApiException")
+        } catch (e: ApiException) {
+            assertTrue(e.failure is ApiFailure.Forbidden)
+        }
+    }
 }
 
 private typealias AccessRulesOrg = com.ashapps.convene.access.AccessRules.OrgSlug

@@ -48,6 +48,9 @@ data object PrHome : NavKey
 @Serializable data class ProcurementDetail(val id: String) : NavKey
 @Serializable data class BillDetail(val id: String) : NavKey
 @Serializable data class PosterDetail(val id: String) : NavKey
+@Serializable data class VenuePosters(val venueId: String) : NavKey
+@Serializable data class EventPosters(val eventId: String) : NavKey
+@Serializable data class ProposePoster(val venueId: String? = null, val eventId: String? = null) : NavKey
 @Serializable data class StatusTimeline(val type: String, val id: String) : NavKey
 @Serializable data class NotifyTarget(val type: String, val id: String) : NavKey
 @Serializable data class StaffAssignments(val type: String, val id: String) : NavKey

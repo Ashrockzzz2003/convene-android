@@ -57,6 +57,8 @@ fun VenueDetailScreen(
     onStatus: () -> Unit = {},
     onStaff: () -> Unit = {},
     onNotify: () -> Unit = {},
+    onPosters: () -> Unit = {},
+    onProposePoster: () -> Unit = {},
     canEditVenue: Boolean = false,
     viewModel: HubViewModel,
 ) {
@@ -100,7 +102,15 @@ fun VenueDetailScreen(
                     DetailMetricTile("Design", current.designItemCount.toString(), StatusTone.Positive)
                 }
             }
-            item { OpsSection(onStatus = onStatus, onNotify = onNotify, onStaff = onStaff) }
+            item {
+                OpsSection(
+                    onStatus = onStatus,
+                    onNotify = onNotify,
+                    onStaff = onStaff,
+                    onPosters = onPosters,
+                    onProposePoster = onProposePoster,
+                )
+            }
             item { DetailSectionLabel("Events · ${events.size}") }
             items(events, key = { it.id }) { event ->
                 VenueEventRow(

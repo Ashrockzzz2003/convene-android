@@ -1,10 +1,14 @@
 package com.ashapps.convene.data.remote
 
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -269,3 +273,91 @@ interface StaffApi {
     @retrofit2.http.DELETE("staff/{id}")
     suspend fun delete(@Path("id") id: String): Response<ApiEnvelope<DeleteResultData>>
 }
+
+interface PosterApi {
+    @GET("poster")
+    suspend fun list(
+        @Query("venue_id") venueId: String? = null,
+        @Query("event_id") eventId: String? = null,
+        @Query("status") status: String? = null,
+        @Query("poster_type") posterType: String? = null,
+        @Query("q") q: String? = null,
+    ): Response<ApiEnvelope<PosterListData>>
+
+    @POST("poster")
+    suspend fun create(@Body body: CreatePosterRequest): Response<ApiEnvelope<ApiPosterDto>>
+
+    @GET("poster/{id}")
+    suspend fun get(@Path("id") id: String): Response<ApiEnvelope<ApiPosterDto>>
+
+    @PATCH("poster/{id}")
+    suspend fun update(
+        @Path("id") id: String,
+        @Body body: PatchPosterRequest,
+    ): Response<ApiEnvelope<ApiPosterDto>>
+
+    @POST("poster/{id}/submit")
+    suspend fun submit(@Path("id") id: String): Response<ApiEnvelope<ApiPosterDto>>
+
+    @POST("poster/{id}/approve")
+    suspend fun approve(@Path("id") id: String): Response<ApiEnvelope<ApiPosterDto>>
+
+    @POST("poster/{id}/reject")
+    suspend fun reject(
+        @Path("id") id: String,
+        @Body body: RejectPosterRequest,
+    ): Response<ApiEnvelope<ApiPosterDto>>
+
+    @POST("poster/{id}/cancel")
+    suspend fun cancel(@Path("id") id: String): Response<ApiEnvelope<ApiPosterDto>>
+
+    @GET("poster/{id}/comment")
+    suspend fun listComments(@Path("id") id: String): Response<ApiEnvelope<PosterCommentListData>>
+
+    @POST("poster/{id}/comment")
+    suspend fun addComment(
+        @Path("id") id: String,
+        @Body body: PosterCommentRequest,
+    ): Response<ApiEnvelope<ApiPosterCommentDto>>
+
+    @GET("poster/{id}/timeline")
+    suspend fun timeline(@Path("id") id: String): Response<ApiEnvelope<PosterTimelineListData>>
+
+    @GET("poster/{id}/version")
+    suspend fun listVersions(@Path("id") id: String): Response<ApiEnvelope<PosterVersionsData>>
+
+    @GET("poster/{id}/version/{n}")
+    suspend fun getVersion(
+        @Path("id") id: String,
+        @Path("n") version: Int,
+    ): Response<ApiEnvelope<ApiPosterDto>>
+
+    @Multipart
+    @POST("poster/{id}/attachment")
+    suspend fun uploadAttachment(
+        @Path("id") id: String,
+        @Part file: MultipartBody.Part,
+        @Part("name") name: RequestBody? = null,
+        @Part("kind") kind: RequestBody? = null,
+        @Part("dimensions") dimensions: RequestBody? = null,
+    ): Response<ApiEnvelope<ApiPosterDto>>
+
+    @GET("poster/{id}/attachment/{attachmentId}")
+    suspend fun refreshAttachment(
+        @Path("id") id: String,
+        @Path("attachmentId") attachmentId: String,
+    ): Response<ApiEnvelope<ApiPosterAttachmentDownloadDto>>
+
+    @POST("poster/{id}/reviewer")
+    suspend fun addReviewers(
+        @Path("id") id: String,
+        @Body body: AddPosterReviewersRequest,
+    ): Response<ApiEnvelope<ApiPosterDto>>
+
+    @retrofit2.http.DELETE("poster/{id}/reviewer/{userId}")
+    suspend fun removeReviewer(
+        @Path("id") id: String,
+        @Path("userId") userId: String,
+    ): Response<ApiEnvelope<ApiPosterDto>>
+}
+

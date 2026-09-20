@@ -38,6 +38,8 @@ fun EventDetailScreen(
     onStatus: () -> Unit = {},
     onStaff: () -> Unit = {},
     onNotify: () -> Unit = {},
+    onPosters: () -> Unit = {},
+    onProposePoster: () -> Unit = {},
 ) {
     DetailContentScaffold("Hub › Event", onBack, subtitle = item.venueName) {
         LazyColumn(
@@ -71,6 +73,8 @@ fun EventDetailScreen(
                     onStaff = onStaff,
                     onEntries = onEntries,
                     entryCount = entryCount,
+                    onPosters = onPosters,
+                    onProposePoster = onProposePoster,
                 )
             }
             if (item.event.speakers.isNotEmpty()) {

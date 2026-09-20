@@ -9,3 +9,7 @@ annotation class UseMockApi
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class ApiBaseUrl
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class PresignedOkHttp

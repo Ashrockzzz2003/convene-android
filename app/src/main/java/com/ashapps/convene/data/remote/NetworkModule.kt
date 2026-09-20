@@ -2,6 +2,7 @@ package com.ashapps.convene.data.remote
 
 import com.ashapps.convene.BuildConfig
 import com.ashapps.convene.di.ApiBaseUrl
+import com.ashapps.convene.di.PresignedOkHttp
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -52,12 +53,36 @@ object NetworkModule {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .addInterceptor { chain ->
-                val request = chain.request().newBuilder()
-                    .header("Content-Type", "application/json")
+                val original = chain.request()
+                val contentType = original.body?.contentType()?.toString().orEmpty()
+                val isMultipart = contentType.startsWith("multipart/", ignoreCase = true)
+                val builder = original.newBuilder()
                     .header("Accept", "application/json")
-                    .build()
-                chain.proceed(request)
+                if (!isMultipart) {
+                    builder.header("Content-Type", "application/json")
+                }
+                chain.proceed(builder.build())
             }
+            .addInterceptor(logging)
+            .build()
+    }
+
+    /** OkHttp for Coil / FileProvider downloads of RustFS presigned URLs. */
+    @Provides
+    @Singleton
+    @PresignedOkHttp
+    fun providePresignedOkHttpClient(): OkHttpClient {
+        val logging = HttpLoggingInterceptor().apply {
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BASIC
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
+        }
+        return OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(PresignedHostInterceptor)
             .addInterceptor(logging)
             .build()
     }
@@ -114,4 +139,9 @@ object NetworkModule {
     @Singleton
     fun provideStaffApi(retrofit: Retrofit): StaffApi =
         retrofit.create(StaffApi::class.java)
+
+    @Provides
+    @Singleton
+    fun providePosterApi(retrofit: Retrofit): PosterApi =
+        retrofit.create(PosterApi::class.java)
 }

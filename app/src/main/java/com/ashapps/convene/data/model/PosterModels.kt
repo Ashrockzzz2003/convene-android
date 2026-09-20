@@ -14,10 +14,13 @@ data class PosterAttachment(
     val id: UUID = UUID.randomUUID(),
     val name: String,
     val kind: PosterAttachmentKind,
-    val version: Int,
-    val sizeLabel: String,
+    val version: Int = 1,
+    val sizeLabel: String = "",
+    val sizeBytes: Long? = null,
     val dimensions: String? = null,
-    val uploadedBy: String,
+    val uploadedBy: String = "",
+    val downloadUrl: String? = null,
+    val expiresAt: Long? = null,
 )
 
 data class PosterComment(
@@ -29,7 +32,7 @@ data class PosterComment(
 )
 
 enum class PosterTimelineKind {
-    CREATED, EDITED, VERSION_UPLOADED, STATUS_CHANGED, COMMENT_ADDED,
+    CREATED, EDITED, VERSION_UPLOADED, STATUS_CHANGED, COMMENT_ADDED, REVIEW_RECORDED,
 }
 
 data class PosterTimelineEvent(
@@ -46,9 +49,13 @@ data class Poster(
     val details: String,
     val posterType: PosterType,
     val status: PosterStatus,
-    val venueName: String,
+    val venueName: String = "",
     val eventName: String? = null,
-    val requestedBy: String,
+    val orgId: String? = null,
+    val venueId: UUID? = null,
+    val eventId: UUID? = null,
+    val requestedBy: String = "",
+    val requestedByUserId: UUID? = null,
     val assignedDesigner: String? = null,
     val rejectionReason: String? = null,
     val version: Int = 1,
@@ -56,6 +63,8 @@ data class Poster(
     val attachments: List<PosterAttachment> = emptyList(),
     val comments: List<PosterComment> = emptyList(),
     val timeline: List<PosterTimelineEvent> = emptyList(),
+    val reviewers: List<ApprovalReviewer> = emptyList(),
+    val reviewSummary: ApprovalReviewSummary? = null,
     val updatedAt: Long = System.currentTimeMillis(),
 ) {
     val isTerminal: Boolean
@@ -69,8 +78,19 @@ data class PosterDraft(
     val title: String,
     val details: String,
     val posterType: PosterType,
-    val venueName: String,
+    val venueId: UUID? = null,
+    val eventId: UUID? = null,
+    val venueName: String = "",
     val eventName: String? = null,
     val assignedDesigner: String? = null,
     val dueAt: Long? = null,
+    val lockVenueEvent: Boolean = false,
+)
+
+data class PosterAttachmentDownload(
+    val id: UUID,
+    val name: String,
+    val kind: PosterAttachmentKind,
+    val downloadUrl: String,
+    val expiresAt: Long?,
 )

@@ -7,6 +7,7 @@ import com.ashapps.convene.data.service.FinanceService
 import com.ashapps.convene.data.service.HttpAccommodationService
 import com.ashapps.convene.data.service.HttpAuthService
 import com.ashapps.convene.data.service.HttpEventService
+import com.ashapps.convene.data.service.HttpPosterService
 import com.ashapps.convene.data.service.HttpStaffAllotmentService
 import com.ashapps.convene.data.service.HttpStaffService
 import com.ashapps.convene.data.service.HttpStatusUpdateService
@@ -111,6 +112,11 @@ object AppModule {
     @Provides @Singleton
     fun provideFinanceService(impl: MockFinanceService): FinanceService = impl
 
-    @Provides @Singleton
-    fun providePosterService(impl: MockPosterService): PosterService = impl
+    @Provides
+    @Singleton
+    fun providePosterService(
+        @UseMockApi useMock: Boolean,
+        mock: Provider<MockPosterService>,
+        http: Provider<HttpPosterService>,
+    ): PosterService = if (useMock) mock.get() else http.get()
 }

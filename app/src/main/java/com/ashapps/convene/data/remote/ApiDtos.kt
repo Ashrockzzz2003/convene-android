@@ -563,3 +563,153 @@ data class PatchStaffUserRequest(
     @SerialName("add_org_ids") val addOrgIds: List<String>? = null,
     @SerialName("remove_org_ids") val removeOrgIds: List<String>? = null,
 )
+
+@Serializable
+data class PosterListData(
+    val posters: List<ApiPosterDto> = emptyList(),
+)
+
+@Serializable
+data class PosterVersionsData(
+    val versions: List<ApiPosterDto> = emptyList(),
+)
+
+@Serializable
+data class ApiPosterDto(
+    val id: String,
+    val version: Int = 1,
+    @SerialName("org_id") val orgId: String? = null,
+    @SerialName("venue_id") val venueId: String? = null,
+    @SerialName("event_id") val eventId: String? = null,
+    val title: String = "",
+    val details: String? = null,
+    @SerialName("poster_type") val posterType: String? = null,
+    val status: String? = null,
+    @SerialName("venue_name") val venueName: String? = null,
+    @SerialName("event_name") val eventName: String? = null,
+    @SerialName("requested_by_user_id") val requestedByUserId: String? = null,
+    @SerialName("assigned_designer") val assignedDesigner: String? = null,
+    @SerialName("rejection_reason") val rejectionReason: String? = null,
+    @SerialName("due_at") val dueAt: String? = null,
+    val attachments: List<ApiPosterAttachmentDto> = emptyList(),
+    val comments: List<ApiPosterCommentDto> = emptyList(),
+    val timeline: List<ApiPosterTimelineDto> = emptyList(),
+    @SerialName("review_summary") val reviewSummary: ApiApprovalReviewSummaryDto? = null,
+    val reviewers: List<ApiApprovalReviewerDto> = emptyList(),
+    @SerialName("staff_allotments") val staffAllotments: List<ApiTransportStaffDto> = emptyList(),
+    @SerialName("latest_status") val latestStatus: ApiTransportLatestStatusDto? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ApiPosterAttachmentDto(
+    val id: String,
+    val name: String = "",
+    val kind: String? = null,
+    @SerialName("storage_key") val storageKey: String? = null,
+    @SerialName("download_url") val downloadUrl: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("size_bytes") val sizeBytes: Long? = null,
+    val dimensions: String? = null,
+    @SerialName("uploaded_by") val uploadedBy: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class ApiPosterAttachmentDownloadDto(
+    val id: String,
+    val name: String = "",
+    val kind: String? = null,
+    @SerialName("download_url") val downloadUrl: String = "",
+    @SerialName("expires_at") val expiresAt: String? = null,
+)
+
+@Serializable
+data class ApiPosterCommentDto(
+    val id: String,
+    @SerialName("author_user_id") val authorUserId: String? = null,
+    @SerialName("author_name") val authorName: String? = null,
+    val body: String = "",
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class ApiPosterTimelineDto(
+    val id: String,
+    val version: Int = 1,
+    val kind: String? = null,
+    val message: String = "",
+    val detail: String? = null,
+    @SerialName("actor_user_id") val actorUserId: String? = null,
+    @SerialName("occurred_at") val occurredAt: String? = null,
+)
+
+@Serializable
+data class ApiApprovalReviewerDto(
+    @SerialName("user_id") val userId: String,
+    val name: String? = null,
+    val kind: String? = null,
+    val status: String? = null,
+    val reason: String? = null,
+    @SerialName("decided_at") val decidedAt: String? = null,
+    @SerialName("org_slug") val orgSlug: String? = null,
+    @SerialName("role_name") val roleName: String? = null,
+    val stage: Int? = null,
+)
+
+@Serializable
+data class ApiApprovalReviewSummaryDto(
+    @SerialName("pr_admin_approval_required") val prAdminApprovalRequired: Boolean? = null,
+    @SerialName("pr_admin_approved") val prAdminApproved: Boolean? = null,
+    @SerialName("current_stage") val currentStage: Int? = null,
+    @SerialName("mandatory_done") val mandatoryDone: Boolean? = null,
+    @SerialName("finance_approved") val financeApproved: Boolean? = null,
+    @SerialName("vertical_skipped") val verticalSkipped: Boolean? = null,
+)
+
+@Serializable
+data class CreatePosterRequest(
+    val title: String,
+    val details: String? = null,
+    @SerialName("poster_type") val posterType: String,
+    @SerialName("venue_id") val venueId: String? = null,
+    @SerialName("event_id") val eventId: String? = null,
+    @SerialName("assigned_designer") val assignedDesigner: String? = null,
+    @SerialName("due_at") val dueAt: String? = null,
+)
+
+@Serializable
+data class PatchPosterRequest(
+    val title: String? = null,
+    val details: String? = null,
+    @SerialName("poster_type") val posterType: String? = null,
+    @SerialName("assigned_designer") val assignedDesigner: String? = null,
+    @SerialName("due_at") val dueAt: String? = null,
+)
+
+@Serializable
+data class RejectPosterRequest(
+    val reason: String,
+)
+
+@Serializable
+data class PosterCommentRequest(
+    val body: String,
+)
+
+@Serializable
+data class AddPosterReviewersRequest(
+    @SerialName("user_ids") val userIds: List<String>,
+)
+
+@Serializable
+data class PosterCommentListData(
+    val comments: List<ApiPosterCommentDto> = emptyList(),
+)
+
+@Serializable
+data class PosterTimelineListData(
+    val timeline: List<ApiPosterTimelineDto> = emptyList(),
+)
+

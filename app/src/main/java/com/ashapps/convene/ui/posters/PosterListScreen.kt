@@ -7,10 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Card
@@ -33,40 +34,101 @@ import com.ashapps.convene.data.model.PosterStatus
 import com.ashapps.convene.data.model.PosterType
 import com.ashapps.convene.ui.components.ConveneCreateFab
 import com.ashapps.convene.ui.components.ConveneRootScaffold
+import com.ashapps.convene.ui.components.DetailHeroCard
+import com.ashapps.convene.ui.components.DetailHeroHeader
+import com.ashapps.convene.ui.components.DetailMetricRow
+import com.ashapps.convene.ui.components.DetailMetricTile
 import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.EnumFilterChips
+import com.ashapps.convene.ui.components.ExpressiveGroupHeader
+import com.ashapps.convene.ui.components.SearchField
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
+import com.ashapps.convene.ui.components.expressiveGroupShape
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import com.ashapps.convene.ui.util.formatDay
 import java.util.UUID
 
+private val statusGroupOrder = listOf(
+    PosterStatus.IN_REVIEW,
+    PosterStatus.REJECTED,
+    PosterStatus.DRAFT,
+    PosterStatus.APPROVED,
+    PosterStatus.CANCELLED,
+)
+
 @Composable
-fun PosterListScreen(onPoster: (UUID) -> Unit, viewModel: PostersViewModel = hiltViewModel()) {
-    val posters by viewModel.posters.collectAsStateWithLifecycle()
+fun PosterListScreen(
+    onPoster: (UUID) -> Unit,
+    viewModel: PostersViewModel = hiltViewModel(),
+    title: String = "PR",
+    subtitle: String = "Posters",
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var showForm by remember { mutableStateOf(false) }
     var statusFilter by remember { mutableStateOf<PosterStatus?>(null) }
     var typeFilter by remember { mutableStateOf<PosterType?>(null) }
-    val visible = posters.filter {
-        (statusFilter == null || it.status == statusFilter) &&
-            (typeFilter == null || it.posterType == typeFilter)
+    var query by remember { mutableStateOf("") }
+
+    val visible = remember(state.posters, statusFilter, typeFilter, query) {
+        state.posters.filter {
+            (statusFilter == null || it.status == statusFilter) &&
+                (typeFilter == null || it.posterType == typeFilter) &&
+                (query.isBlank() ||
+                    it.title.contains(query, ignoreCase = true) ||
+                    it.venueName.contains(query, ignoreCase = true))
+        }
     }
+    val groups = remember(visible) {
+        statusGroupOrder.mapNotNull { status ->
+            val items = visible.filter { it.status == status }
+            if (items.isEmpty()) null else status to items
+        }
+    }
+    val inReview = state.posters.count { it.status == PosterStatus.IN_REVIEW }
+    val overdue = state.posters.count { it.isOverdue }
+
     ConveneRootScaffold(
-        title = "PR",
-        subtitle = "Posters",
+        title = title,
+        subtitle = subtitle,
         floatingActionButton = {
-            ConveneCreateFab(
-                onClick = { showForm = true },
-                contentDescription = "New poster",
-                icon = Icons.Default.Add,
-            )
+            if (state.canWrite) {
+                ConveneCreateFab(
+                    onClick = { showForm = true },
+                    contentDescription = "New poster",
+                    icon = Icons.Default.Add,
+                )
+            }
         },
     ) { padding ->
         LazyColumn(
-            Modifier.padding(padding),
+            Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(ConveneSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
         ) {
+            item {
+                DetailHeroCard {
+                    DetailHeroHeader(
+                        title = "Poster desk",
+                        overline = "PR",
+                        status = "${state.posters.size} total",
+                        statusTone = StatusTone.Info,
+                    )
+                    DetailMetricRow {
+                        DetailMetricTile("Total", state.posters.size.toString(), StatusTone.Info)
+                        DetailMetricTile("In review", inReview.toString(), StatusTone.Attention)
+                        DetailMetricTile("Overdue", overdue.toString(), StatusTone.Critical)
+                    }
+                    state.errorMessage?.let { message ->
+                        Text(message, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            item {
+                SearchField(query, {
+                    query = it
+                }, "Search posters")
+            }
             item {
                 EnumFilterChips(
                     options = PosterStatus.entries,
@@ -86,36 +148,67 @@ fun PosterListScreen(onPoster: (UUID) -> Unit, viewModel: PostersViewModel = hil
                     allLabel = "Any type",
                 )
             }
-            items(visible, key = { it.id }) { poster ->
-                PosterCard(poster, Modifier.clickable { onPoster(poster.id) })
+            groups.forEach { (status, items) ->
+                stickyHeader(key = "header-$status") {
+                    ExpressiveGroupHeader(
+                        title = status.name.replace('_', ' '),
+                        count = items.size,
+                        tone = status.tone(),
+                    )
+                }
+                itemsIndexed(items, key = { _, p -> p.id }) { index, poster ->
+                    PosterCard(
+                        poster = poster,
+                        showNeedsReview = state.canReview && poster.status == PosterStatus.IN_REVIEW,
+                        shape = expressiveGroupShape(index, items.size),
+                        modifier = Modifier.clickable { onPoster(poster.id) },
+                    )
+                }
             }
-            if (visible.isEmpty()) item { EmptyState("No poster requests yet.") }
+            if (visible.isEmpty() && !state.loading) {
+                item { EmptyState("No poster requests yet.") }
+            }
         }
     }
-    if (showForm) ModalBottomSheet(onDismissRequest = { showForm = false }) {
-        PosterFormSheet { viewModel.create(it); showForm = false }
+    if (showForm) {
+        ModalBottomSheet(onDismissRequest = { showForm = false }) {
+            PosterFormSheet(
+                venues = state.venues,
+                canPickVenue = true,
+                onSave = {
+                    viewModel.create(it)
+                    showForm = false
+                },
+            )
+        }
     }
 }
 
 @Composable
-fun PosterCard(poster: Poster, modifier: Modifier = Modifier) {
-    val tone = when (poster.status) {
-        PosterStatus.APPROVED -> StatusTone.Positive
-        PosterStatus.IN_REVIEW -> StatusTone.Attention
-        PosterStatus.REJECTED, PosterStatus.CANCELLED -> StatusTone.Critical
-        PosterStatus.DRAFT -> StatusTone.Neutral
-    }
+fun PosterCard(
+    poster: Poster,
+    modifier: Modifier = Modifier,
+    showNeedsReview: Boolean = false,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.extraLarge,
+) {
     Card(
         modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(Modifier.padding(ConveneSpacing.lg), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(poster.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TonalStatusChip(poster.status.name.replace('_', ' '), tone)
+                TonalStatusChip(poster.status.name.replace('_', ' '), poster.status.tone())
             }
-            Text(poster.venueName, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (showNeedsReview) {
+                TonalStatusChip("Needs review", StatusTone.Attention)
+            }
+            Text(
+                listOfNotNull(poster.venueName.ifBlank { null }, poster.eventName).joinToString(" · ")
+                    .ifBlank { "No venue linked" },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     "${poster.posterType.name.replace('_', ' ')} · v${poster.version}",
@@ -135,4 +228,11 @@ fun PosterCard(poster: Poster, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+fun PosterStatus.tone(): StatusTone = when (this) {
+    PosterStatus.APPROVED -> StatusTone.Positive
+    PosterStatus.IN_REVIEW -> StatusTone.Attention
+    PosterStatus.REJECTED, PosterStatus.CANCELLED -> StatusTone.Critical
+    PosterStatus.DRAFT -> StatusTone.Neutral
 }

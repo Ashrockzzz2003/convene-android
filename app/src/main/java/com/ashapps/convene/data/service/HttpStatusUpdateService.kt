@@ -87,6 +87,8 @@ class HttpStatusUpdateService @Inject constructor(
         StatusTargetType.ACCOMMODATION_ROOM,
         ->
             OrgCatalog.bySlug.getValue(com.ashapps.convene.access.AccessRules.OrgSlug.Accommodation)
+        StatusTargetType.POSTER ->
+            OrgCatalog.bySlug.getValue(com.ashapps.convene.access.AccessRules.OrgSlug.Pr)
         else -> error("Status updates for ${target.type} are not supported yet.")
     }
 }

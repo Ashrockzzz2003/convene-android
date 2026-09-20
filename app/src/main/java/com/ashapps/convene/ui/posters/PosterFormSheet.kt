@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -20,27 +21,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.PosterDraft
 import com.ashapps.convene.data.model.PosterType
+import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.ui.components.ChoiceChips
+import com.ashapps.convene.ui.components.FilterChipRow
 import com.ashapps.convene.ui.components.FormSheetColumn
 import com.ashapps.convene.ui.util.formatDayTime
+import java.util.UUID
 
 @Composable
 fun PosterFormSheet(
     initial: PosterDraft? = null,
+    venues: List<Venue> = emptyList(),
+    canPickVenue: Boolean = true,
     title: String = "New Poster",
     submitLabel: String = "Save poster",
     onSave: (PosterDraft) -> Unit,
 ) {
     var posterTitle by remember { mutableStateOf(initial?.title.orEmpty()) }
     var details by remember { mutableStateOf(initial?.details.orEmpty()) }
-    var venue by remember { mutableStateOf(initial?.venueName ?: "Main Auditorium") }
-    var event by remember { mutableStateOf(initial?.eventName.orEmpty()) }
+    var venueId by remember { mutableStateOf(initial?.venueId) }
+    var venueName by remember { mutableStateOf(initial?.venueName.orEmpty()) }
+    var eventId by remember { mutableStateOf(initial?.eventId) }
+    var eventName by remember { mutableStateOf(initial?.eventName.orEmpty()) }
     var designer by remember { mutableStateOf(initial?.assignedDesigner.orEmpty()) }
     var type by remember { mutableStateOf(initial?.posterType ?: PosterType.BANNER) }
     var hasDue by remember { mutableStateOf(initial?.dueAt != null) }
     var dueAt by remember {
         mutableStateOf(initial?.dueAt ?: (System.currentTimeMillis() + 3L * 86_400_000))
     }
+    val lockVenueEvent = initial?.lockVenueEvent == true || !canPickVenue
 
     FormSheetColumn {
         Text(title, style = MaterialTheme.typography.headlineSmall)
@@ -53,14 +62,43 @@ fun PosterFormSheet(
             onSelect = { type = it },
             label = { it.name.replace('_', ' ') },
         )
-        OutlinedTextField(venue, { venue = it }, Modifier.fillMaxWidth(), label = { Text("Venue") })
-        OutlinedTextField(
-            event,
-            { event = it },
-            Modifier.fillMaxWidth(),
-            label = { Text("Event (optional)") },
-            placeholder = { Text("Venue-wide") },
-        )
+        if (lockVenueEvent) {
+            if (venueName.isNotBlank()) {
+                Text("Venue · $venueName", style = MaterialTheme.typography.bodyLarge)
+            }
+            eventName.takeIf { it.isNotBlank() }?.let {
+                Text("Event · $it", style = MaterialTheme.typography.bodyMedium)
+            }
+        } else {
+            Text("Venue (optional)", style = MaterialTheme.typography.labelLarge)
+            FilterChipRow {
+                FilterChip(
+                    selected = venueId == null,
+                    onClick = {
+                        venueId = null
+                        venueName = ""
+                    },
+                    label = { Text("None") },
+                )
+                venues.forEach { venue ->
+                    FilterChip(
+                        selected = venueId == venue.id,
+                        onClick = {
+                            venueId = venue.id
+                            venueName = venue.name
+                        },
+                        label = { Text(venue.name) },
+                    )
+                }
+            }
+            OutlinedTextField(
+                eventName,
+                { eventName = it },
+                Modifier.fillMaxWidth(),
+                label = { Text("Event name (optional)") },
+                placeholder = { Text("Display only until event picker") },
+            )
+        }
         OutlinedTextField(
             designer,
             { designer = it },
@@ -89,14 +127,17 @@ fun PosterFormSheet(
                         title = posterTitle,
                         details = details,
                         posterType = type,
-                        venueName = venue,
-                        eventName = event.trim().ifBlank { null },
+                        venueId = venueId,
+                        eventId = eventId,
+                        venueName = venueName,
+                        eventName = eventName.trim().ifBlank { null },
                         assignedDesigner = designer.trim().ifBlank { null },
                         dueAt = if (hasDue) dueAt else null,
+                        lockVenueEvent = lockVenueEvent,
                     ),
                 )
             },
-            enabled = posterTitle.isNotBlank() && venue.isNotBlank(),
+            enabled = posterTitle.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(submitLabel) }
         Spacer(Modifier.height(20.dp))
