@@ -1,7 +1,10 @@
 package com.ashapps.convene.di
 
 import com.ashapps.convene.data.model.User
+import com.ashapps.convene.data.remote.SessionCookieJar
+import com.ashapps.convene.data.service.AuthService
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -9,10 +12,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 
 @Singleton
-class ConveneSession @Inject constructor() {
+class ConveneSession @Inject constructor(
+    private val authService: Provider<AuthService>,
+    private val cookieJar: SessionCookieJar,
+) {
     private val _currentUser = MutableStateFlow<User?>(null)
     val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
     val isAuthenticated = currentUser.map { it != null }
+
+    private val _restoring = MutableStateFlow(false)
+    val restoring: StateFlow<Boolean> = _restoring.asStateFlow()
 
     fun handleSignedIn(user: User) {
         _currentUser.value = user
@@ -20,5 +29,21 @@ class ConveneSession @Inject constructor() {
 
     fun signOut() {
         _currentUser.value = null
+        cookieJar.clear()
+    }
+
+    suspend fun restoreSession() {
+        _restoring.value = true
+        try {
+            val user = authService.get().me()
+            if (user != null) {
+                _currentUser.value = user
+            } else if (cookieJar.hasSessionCookie()) {
+                // Stale / rejected cookie — drop so we don't keep sending it.
+                cookieJar.clear()
+            }
+        } finally {
+            _restoring.value = false
+        }
     }
 }

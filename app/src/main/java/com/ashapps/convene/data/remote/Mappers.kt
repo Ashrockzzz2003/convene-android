@@ -1,0 +1,357 @@
+package com.ashapps.convene.data.remote
+
+import com.ashapps.convene.data.model.AccommodationGuest
+import com.ashapps.convene.data.model.AccommodationPool
+import com.ashapps.convene.data.model.AccommodationPoolStatus
+import com.ashapps.convene.data.model.AccommodationRoom
+import com.ashapps.convene.data.model.AccommodationRoomType
+import com.ashapps.convene.data.model.CabTask
+import com.ashapps.convene.data.model.EntryKind
+import com.ashapps.convene.data.model.EventEntry
+import com.ashapps.convene.data.model.EventSpeaker
+import com.ashapps.convene.data.model.HubEventItem
+import com.ashapps.convene.data.model.OrgMembership
+import com.ashapps.convene.data.model.PickupLocation
+import com.ashapps.convene.data.model.RegisteredAttendee
+import com.ashapps.convene.data.model.RoomAllotment
+import com.ashapps.convene.data.model.SelfAccommodationState
+import com.ashapps.convene.data.model.SelfAccommodationStatus
+import com.ashapps.convene.data.model.StaffAllotment
+import com.ashapps.convene.data.model.StaffAssignment
+import com.ashapps.convene.data.model.StatusCategory
+import com.ashapps.convene.data.model.StatusSeverity
+import com.ashapps.convene.data.model.StatusSource
+import com.ashapps.convene.data.model.StatusTarget
+import com.ashapps.convene.data.model.StatusTargetType
+import com.ashapps.convene.data.model.StatusUpdateEntry
+import com.ashapps.convene.data.model.TransportFleetAssignment
+import com.ashapps.convene.data.model.TransportRequestStatus
+import com.ashapps.convene.data.model.User
+import com.ashapps.convene.data.model.Venue
+import com.ashapps.convene.data.model.VenueDetail
+import com.ashapps.convene.data.model.VenueEvent
+import com.ashapps.convene.data.model.VenueStatusUpdate
+import com.ashapps.convene.data.model.WorkStatus
+import java.time.Instant
+import java.util.UUID
+
+fun ApiUserDto.toUser(): User = User(
+    id = id,
+    email = email,
+    isPlatformAdministrator = isPlatformAdministrator,
+    isGeneralAdmin = isGeneralAdmin,
+    memberships = memberships.map {
+        OrgMembership(orgId = it.orgId, orgSlug = it.orgSlug, role = it.role)
+    },
+)
+
+fun ApiVenueDto.toVenue(): Venue {
+    val placeholderStatus = VenueStatusUpdate(
+        message = description?.takeIf { it.isNotBlank() } ?: "No recent updates",
+        category = StatusCategory.INFO,
+        createdAt = System.currentTimeMillis(),
+    )
+    return Venue(
+        id = UUID.fromString(id),
+        orgId = orgId,
+        name = name,
+        description = description.orEmpty(),
+        venueType = OrgCatalog.venueTypeForOrgId(orgId),
+        latestStatusUpdate = placeholderStatus,
+        itemCount = 0,
+        financeItemCount = 0,
+        designItemCount = 0,
+    )
+}
+
+fun ApiVenueDto.toVenueDetail(): VenueDetail =
+    VenueDetail(venue = toVenue(), events = emptyList())
+
+fun ApiStaffAllotmentDto.toStaffAllotment(userId: String? = null): StaffAllotment =
+    StaffAllotment(
+        id = UUID.fromString(id),
+        orgId = orgId,
+        orgMemberId = orgMemberId,
+        targetType = targetType,
+        targetId = UUID.fromString(targetId),
+        venueId = venueId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        title = title,
+        description = description,
+        status = status.toWorkStatus(),
+        userId = userId,
+    )
+
+fun WorkStatus.toApiValue(): String = when (this) {
+    WorkStatus.UPCOMING -> "upcoming"
+    WorkStatus.ONGOING -> "ongoing"
+    WorkStatus.AT_RISK -> "at_risk"
+    WorkStatus.COMPLETED -> "completed"
+}
+
+fun String?.toWorkStatus(): WorkStatus = when (this?.lowercase()?.replace('-', '_')) {
+    "ongoing" -> WorkStatus.ONGOING
+    "at_risk", "atrisk" -> WorkStatus.AT_RISK
+    "completed" -> WorkStatus.COMPLETED
+    else -> WorkStatus.UPCOMING
+}
+
+fun StaffAllotment.toStaffAssignment(): StaffAssignment {
+    val staffUuid = userId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        ?: UUID.nameUUIDFromBytes(orgMemberId.toByteArray())
+    return StaffAssignment(
+        id = id,
+        staffId = staffUuid,
+        target = StatusTarget(
+            type = targetType.toStatusTargetType(),
+            id = targetId,
+        ),
+        role = title,
+        notes = description,
+        status = status,
+    )
+}
+
+fun StatusTargetType.toApiTargetType(): String = when (this) {
+    StatusTargetType.VENUE -> "venue"
+    StatusTargetType.EVENT -> "event"
+    StatusTargetType.TRANSPORT -> "transport_request"
+    StatusTargetType.ACCOMMODATION_POOL -> "accommodation_pool"
+    StatusTargetType.ACCOMMODATION_ROOM -> "accommodation_room"
+    else -> name.lowercase()
+}
+
+fun String?.toStatusTargetType(): StatusTargetType = when (this?.lowercase()) {
+    "venue" -> StatusTargetType.VENUE
+    "event" -> StatusTargetType.EVENT
+    "transport_request" -> StatusTargetType.TRANSPORT
+    "accommodation_pool" -> StatusTargetType.ACCOMMODATION_POOL
+    "accommodation_room" -> StatusTargetType.ACCOMMODATION_ROOM
+    else -> StatusTargetType.VENUE
+}
+
+fun StatusCategory.toApiValue(): String = name
+
+fun String?.toStatusCategory(): StatusCategory = when (this?.uppercase()) {
+    "WARNING" -> StatusCategory.WARNING
+    "BLOCKER", "BLOCKED" -> StatusCategory.BLOCKER
+    "FINANCE" -> StatusCategory.FINANCE
+    "ACCOMMODATION" -> StatusCategory.ACCOMMODATION
+    "TRANSPORT" -> StatusCategory.TRANSPORT
+    else -> StatusCategory.INFO
+}
+
+fun StatusSeverity.toApiValue(): String = name
+
+fun String?.toStatusSeverity(): StatusSeverity = when (this?.uppercase()) {
+    "MEDIUM" -> StatusSeverity.MEDIUM
+    "HIGH" -> StatusSeverity.HIGH
+    "CRITICAL" -> StatusSeverity.CRITICAL
+    else -> StatusSeverity.LOW
+}
+
+fun String?.toStatusSource(): StatusSource = when (this?.uppercase()) {
+    "AI_GENERATED" -> StatusSource.AI_GENERATED
+    else -> StatusSource.MANUAL
+}
+
+fun parseApiInstantMillis(value: String?): Long {
+    if (value.isNullOrBlank()) return System.currentTimeMillis()
+    return runCatching { Instant.parse(value).toEpochMilli() }.getOrElse {
+        System.currentTimeMillis()
+    }
+}
+
+fun Long.toApiInstant(): String =
+    Instant.ofEpochMilli(this).toString()
+
+fun ApiStatusUpdateDto.toStatusUpdateEntry(): StatusUpdateEntry =
+    StatusUpdateEntry(
+        id = UUID.fromString(id),
+        target = StatusTarget(targetType.toStatusTargetType(), UUID.fromString(targetId)),
+        message = message,
+        category = category.toStatusCategory(),
+        severity = severity.toStatusSeverity(),
+        source = source.toStatusSource(),
+        title = title,
+        orgId = orgId,
+        authorUserId = authorUserId,
+        createdAt = parseApiInstantMillis(createdAt),
+        updatedAt = parseApiInstantMillis(updatedAt ?: createdAt),
+    )
+
+fun ApiStatusUpdateDto.toVenueStatusUpdate(): VenueStatusUpdate =
+    VenueStatusUpdate(
+        message = message,
+        category = category.toStatusCategory(),
+        createdAt = parseApiInstantMillis(createdAt),
+    )
+
+fun ApiTransportFleetDto.toFleet(): TransportFleetAssignment =
+    TransportFleetAssignment(
+        registrationNumber = registrationNumber,
+        driverName = driverName,
+        driverContact = driverContact,
+        carModel = carModel,
+    )
+
+fun String?.toTransportStatus(): TransportRequestStatus = when (this?.uppercase()) {
+    "ALLOTTED" -> TransportRequestStatus.ALLOTTED
+    "DONE" -> TransportRequestStatus.DONE
+    "CANCELLED" -> TransportRequestStatus.CANCELLED
+    else -> TransportRequestStatus.NEW
+}
+
+fun String?.toPickupLocation(): PickupLocation = when (this?.uppercase()) {
+    "RAILWAY_STATION" -> PickupLocation.RAILWAY_STATION
+    "GOOGLE_MAPS_URL" -> PickupLocation.GOOGLE_MAPS_URL
+    else -> PickupLocation.AIRPORT
+}
+
+fun ApiTransportDto.toCabTask(): CabTask =
+    CabTask(
+        id = UUID.fromString(id),
+        title = "Cab request — $guestName",
+        notes = notes,
+        guestName = guestName,
+        guestEmail = guestEmail,
+        orgId = orgId,
+        pickupLocation = pickupLocation.toPickupLocation(),
+        pickupMapsUrl = pickupMapsUrl,
+        expectedAt = parseApiInstantMillis(expectedAt),
+        status = status.toTransportStatus(),
+        fleet = fleet?.toFleet(),
+        cancellationReason = cancellationReason,
+    )
+
+fun String?.toAccommodationPoolStatus(): AccommodationPoolStatus = when (this?.uppercase()) {
+    "FILLING_FAST" -> AccommodationPoolStatus.FILLING_FAST
+    "FULL" -> AccommodationPoolStatus.FULL
+    "ATTENTION" -> AccommodationPoolStatus.ATTENTION
+    else -> AccommodationPoolStatus.READY
+}
+
+fun String?.toAccommodationRoomType(): AccommodationRoomType = when (this?.uppercase()) {
+    "SINGLE" -> AccommodationRoomType.SINGLE
+    "TRIPLE" -> AccommodationRoomType.TRIPLE
+    "DORMITORY" -> AccommodationRoomType.DORMITORY
+    "SUITE" -> AccommodationRoomType.SUITE
+    else -> AccommodationRoomType.TWIN
+}
+
+fun String?.toSelfAccommodationState(): SelfAccommodationState = when (this?.uppercase()) {
+    "REQUESTED" -> SelfAccommodationState.REQUESTED
+    "ALLOTTED" -> SelfAccommodationState.ALLOTTED
+    else -> SelfAccommodationState.NOT_REQUESTED
+}
+
+fun ApiBedAllotmentDto.toRoomAllotment(): RoomAllotment =
+    RoomAllotment(
+        id = UUID.fromString(id),
+        guest = AccommodationGuest(
+            id = userId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID(),
+            name = guestName,
+            email = guestEmail,
+        ),
+        allottedAt = parseApiInstantMillis(allottedAt),
+        notes = notes,
+        checkInAt = checkInAt?.let { parseApiInstantMillis(it) },
+        checkOutAt = checkOutAt?.let { parseApiInstantMillis(it) },
+    )
+
+fun ApiAccommodationRoomDto.toAccommodationRoom(): AccommodationRoom =
+    AccommodationRoom(
+        id = UUID.fromString(id),
+        number = number,
+        floor = floor.orEmpty(),
+        type = roomType.toAccommodationRoomType(),
+        capacity = capacity,
+        notes = notes.orEmpty(),
+        allotments = allotments.map { it.toRoomAllotment() },
+    )
+
+fun ApiAccommodationPoolDto.toAccommodationPool(): AccommodationPool {
+    val mappedRooms = rooms.map { it.toAccommodationRoom() }
+    val open = mappedRooms.sumOf { it.availableBeds }
+    val latest = latestStatus?.message
+        ?: when {
+            mappedRooms.isEmpty() -> "No rooms yet"
+            open <= 0 -> "Fully allotted"
+            else -> "$open bed${if (open == 1) "" else "s"} open"
+        }
+    return AccommodationPool(
+        id = UUID.fromString(id),
+        name = name,
+        location = location.orEmpty(),
+        status = status.toAccommodationPoolStatus(),
+        latestStatus = latest,
+        rooms = mappedRooms,
+    )
+}
+
+fun ApiSelfAccommodationDto.toSelfAccommodationStatus(): SelfAccommodationStatus =
+    SelfAccommodationStatus(
+        state = state.toSelfAccommodationState(),
+        poolName = poolName,
+        roomNumber = roomNumber,
+        allotmentId = allotmentId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        checkInAt = checkInAt?.let { parseApiInstantMillis(it) },
+        checkOutAt = checkOutAt?.let { parseApiInstantMillis(it) },
+    )
+
+fun ApiEventSpeakerDto.toEventSpeaker(): EventSpeaker =
+    EventSpeaker(
+        id = UUID.fromString(id),
+        name = name,
+        email = email,
+        title = title,
+        transportStatus = transport?.status ?: "NONE",
+        accommodationState = accommodation?.state ?: "NOT_REQUESTED",
+        poolName = accommodation?.poolName,
+        roomNumber = accommodation?.roomNumber,
+    )
+
+fun ApiEventDto.toVenueEvent(): VenueEvent {
+    val mappedSpeakers = speakers.map { it.toEventSpeaker() }
+    return VenueEvent(
+        id = UUID.fromString(id),
+        venueId = UUID.fromString(venueId),
+        name = name,
+        description = description.orEmpty(),
+        startTime = parseApiInstantMillis(startAt),
+        endTime = parseApiInstantMillis(endAt),
+        speakerCount = if (speakerCount > 0) speakerCount else mappedSpeakers.size,
+        statusSummary = statusSummary?.takeIf { it.isNotBlank() }
+            ?: latestStatus?.message.orEmpty(),
+        speakers = mappedSpeakers,
+    )
+}
+
+fun ApiEventDto.toHubEventItem(): HubEventItem =
+    HubEventItem(
+        event = toVenueEvent(),
+        venueName = venueName.orEmpty().ifBlank { "Venue" },
+    )
+
+fun ApiEventRegistrationDto.toRegisteredAttendee(fallbackEventId: UUID): RegisteredAttendee =
+    RegisteredAttendee(
+        id = UUID.fromString(id),
+        eventId = eventId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: fallbackEventId,
+        name = name,
+        email = email,
+        organization = organization,
+    )
+
+fun ApiEventEntryDto.toEventEntry(): EventEntry =
+    EventEntry(
+        id = UUID.fromString(id),
+        eventId = UUID.fromString(eventId),
+        kind = if (kind.equals("REGISTERED", ignoreCase = true)) EntryKind.REGISTERED else EntryKind.AD_HOC,
+        registeredAttendeeId = registrationId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        attendeeName = attendeeName,
+        email = email,
+        organization = organization,
+        gateNote = gateNote,
+        enteredBy = enteredBy.orEmpty().ifBlank { "Gate" },
+        enteredAt = parseApiInstantMillis(enteredAt),
+        updatedAt = parseApiInstantMillis(updatedAt ?: enteredAt),
+    )

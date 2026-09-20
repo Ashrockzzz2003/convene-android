@@ -66,9 +66,10 @@ fun StaffAssignmentEditorSheet(
 ) {
     var staffId by remember(existing) { mutableStateOf(existing?.staffId ?: members.firstOrNull()?.id) }
     var role by remember(existing) { mutableStateOf(existing?.role.orEmpty()) }
+    var notes by remember(existing) { mutableStateOf(existing?.notes.orEmpty()) }
     var status by remember(existing) { mutableStateOf(existing?.status ?: WorkStatus.UPCOMING) }
     FormSheetColumn {
-        Text(if (existing == null) "Add assignment" else "Edit assignment", style = MaterialTheme.typography.headlineSmall)
+        Text(if (existing == null) "Add task" else "Edit task", style = MaterialTheme.typography.headlineSmall)
         if (members.isNotEmpty()) {
             Text("Staff member", style = MaterialTheme.typography.labelLarge)
             ChoiceChips(
@@ -78,7 +79,14 @@ fun StaffAssignmentEditorSheet(
                 label = { it.name },
             )
         }
-        OutlinedTextField(role, { role = it }, Modifier.fillMaxWidth(), label = { Text("Role") })
+        OutlinedTextField(role, { role = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
+        OutlinedTextField(
+            notes,
+            { notes = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("Description (optional)") },
+            minLines = 2,
+        )
         ChoiceChips(
             options = WorkStatus.entries,
             selected = status,
@@ -89,8 +97,18 @@ fun StaffAssignmentEditorSheet(
             onClick = {
                 val sid = staffId ?: return@Button
                 onSave(
-                    existing?.copy(staffId = sid, role = role, status = status)
-                        ?: StaffAssignment(staffId = sid, target = target, role = role, status = status),
+                    existing?.copy(
+                        staffId = sid,
+                        role = role,
+                        notes = notes.trim().ifBlank { null },
+                        status = status,
+                    ) ?: StaffAssignment(
+                        staffId = sid,
+                        target = target,
+                        role = role,
+                        notes = notes.trim().ifBlank { null },
+                        status = status,
+                    ),
                 )
             },
             enabled = staffId != null && role.isNotBlank(),

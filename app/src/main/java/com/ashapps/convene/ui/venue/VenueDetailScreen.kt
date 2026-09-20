@@ -13,16 +13,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.data.model.VenueEvent
 import com.ashapps.convene.ui.components.DetailCallout
@@ -36,6 +44,7 @@ import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.OpsSection
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
+import com.ashapps.convene.ui.hub.HubViewModel
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import java.util.UUID
 
@@ -48,8 +57,26 @@ fun VenueDetailScreen(
     onStatus: () -> Unit = {},
     onStaff: () -> Unit = {},
     onNotify: () -> Unit = {},
+    canEditVenue: Boolean = false,
+    viewModel: HubViewModel,
 ) {
-    DetailContentScaffold("Hub › Venue", onBack, subtitle = venue.venueType.name.replace('_', ' ')) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var showEdit by remember { mutableStateOf(false) }
+    // Prefer refreshed venue from hub state after edits.
+    val current = state.venues.firstOrNull { it.id == venue.id } ?: venue
+
+    DetailContentScaffold(
+        title = "Hub › Venue",
+        onBack = onBack,
+        subtitle = current.venueType.name.replace('_', ' '),
+        actions = {
+            if (canEditVenue) {
+                IconButton(onClick = { showEdit = true }) {
+                    Icon(Icons.Default.Edit, contentDescription = "Edit venue")
+                }
+            }
+        },
+    ) {
         LazyColumn(
             contentPadding = PaddingValues(ConveneSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
@@ -57,20 +84,20 @@ fun VenueDetailScreen(
             item {
                 DetailHeroCard {
                     DetailHeroHeader(
-                        title = venue.name,
-                        overline = venue.venueType.name.replace('_', ' '),
+                        title = current.name,
+                        overline = current.venueType.name.replace('_', ' '),
                         status = "Live",
                         statusTone = StatusTone.Info,
                     )
-                    Text(venue.description, style = MaterialTheme.typography.bodyLarge)
+                    Text(current.description, style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            item { DetailCallout(venue.latestStatusUpdate.message) }
+            item { DetailCallout(current.latestStatusUpdate.message) }
             item {
                 DetailMetricRow {
-                    DetailMetricTile("Items", venue.itemCount.toString(), StatusTone.Info)
-                    DetailMetricTile("Finance", venue.financeItemCount.toString(), StatusTone.Attention)
-                    DetailMetricTile("Design", venue.designItemCount.toString(), StatusTone.Positive)
+                    DetailMetricTile("Items", current.itemCount.toString(), StatusTone.Info)
+                    DetailMetricTile("Finance", current.financeItemCount.toString(), StatusTone.Attention)
+                    DetailMetricTile("Design", current.designItemCount.toString(), StatusTone.Positive)
                 }
             }
             item { OpsSection(onStatus = onStatus, onNotify = onNotify, onStaff = onStaff) }
@@ -82,6 +109,18 @@ fun VenueDetailScreen(
                 )
             }
             if (events.isEmpty()) item { EmptyState("No events scheduled at this venue.") }
+        }
+    }
+    if (showEdit) {
+        ModalBottomSheet(onDismissRequest = { showEdit = false }) {
+            VenueFormSheet(
+                initial = current,
+                isSaving = state.saving,
+                errorMessage = state.saveError,
+                onSave = { draft ->
+                    viewModel.updateVenue(current.id, draft) { showEdit = false }
+                },
+            )
         }
     }
 }

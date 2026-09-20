@@ -15,6 +15,8 @@ data class RoomAllotment(
     val guest: AccommodationGuest,
     val allottedAt: Long = System.currentTimeMillis(),
     val notes: String? = null,
+    val checkInAt: Long? = null,
+    val checkOutAt: Long? = null,
 )
 data class AccommodationRoom(
     val id: UUID,
@@ -50,4 +52,34 @@ data class SelfAccommodationStatus(
     val state: SelfAccommodationState,
     val poolName: String? = null,
     val roomNumber: String? = null,
+    val allotmentId: UUID? = null,
+    val checkInAt: Long? = null,
+    val checkOutAt: Long? = null,
 )
+
+/** Desk bed allot — API requires check-in/out. */
+data class BedAllotDraft(
+    val guestName: String,
+    val guestEmail: String,
+    val notes: String? = null,
+    val checkInAt: Long,
+    val checkOutAt: Long,
+)
+
+data class StayRequestDraft(
+    val checkInAt: Long,
+    val checkOutAt: Long,
+)
+
+data class AccommodationAllotResult(
+    val provisionalPassword: String? = null,
+)
+
+fun defaultStayWindow(
+    checkInOffsetMs: Long = 86_400_000L,
+    nights: Int = 3,
+): Pair<Long, Long> {
+    val checkIn = System.currentTimeMillis() + checkInOffsetMs
+    val checkOut = checkIn + nights * 86_400_000L
+    return checkIn to checkOut
+}

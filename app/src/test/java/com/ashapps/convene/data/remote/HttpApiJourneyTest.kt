@@ -1,0 +1,741 @@
+package com.ashapps.convene.data.remote
+
+import com.ashapps.convene.api.ApiException
+import com.ashapps.convene.api.ApiFailure
+import com.ashapps.convene.api.ApiHandler
+import com.ashapps.convene.data.model.AuthLoginResult
+import com.ashapps.convene.data.service.HttpAccommodationService
+import com.ashapps.convene.data.service.HttpAuthService
+import com.ashapps.convene.data.service.HttpEventService
+import com.ashapps.convene.data.service.HttpStaffAllotmentService
+import com.ashapps.convene.data.service.HttpStatusUpdateService
+import com.ashapps.convene.data.service.HttpTransportService
+import com.ashapps.convene.di.ConveneSession
+import com.ashapps.convene.data.service.HttpVenueService
+import com.ashapps.convene.data.service.MockAuthService
+import org.junit.Assert.assertNull
+import java.util.concurrent.TimeUnit
+import javax.inject.Provider
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+
+class HttpApiJourneyTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var cookieJar: SessionCookieJar
+    private lateinit var authApi: AuthApi
+    private lateinit var venueApi: VenueApi
+    private lateinit var statusApi: StatusUpdateApi
+    private lateinit var transportApi: TransportApi
+    private lateinit var accommodationApi: AccommodationApi
+    private lateinit var eventApi: EventApi
+    private lateinit var retrofit: Retrofit
+    private lateinit var api: ApiHandler
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        cookieJar = SessionCookieJar(allowSecureOverHttp = true)
+        api = ApiHandler(json)
+        val client = OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder()
+                        .header("Content-Type", "application/json")
+                        .build(),
+                )
+            }
+            .build()
+        retrofit = Retrofit.Builder()
+            .baseUrl(server.url("/api/v1/"))
+            .client(client)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+        authApi = retrofit.create(AuthApi::class.java)
+        venueApi = retrofit.create(VenueApi::class.java)
+        statusApi = retrofit.create(StatusUpdateApi::class.java)
+        transportApi = retrofit.create(TransportApi::class.java)
+        accommodationApi = retrofit.create(AccommodationApi::class.java)
+        eventApi = retrofit.create(EventApi::class.java)
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun login_success_setsCookieAndReturnsUser() = runTest {
+        val foodOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Food)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Set-Cookie", "convene_session=abc; Path=/; HttpOnly; Secure")
+                .setBody(
+                    """
+                    {"data":{"user":{"id":"u1","email":"admin@gmail.com",
+                    "is_platform_administrator":true,"is_general_admin":false,
+                    "memberships":[{"org_id":"$foodOrg","org_slug":"food","role":"admin"}]},
+                    "session":{"id":"s1"}},"error":null}
+                    """.trimIndent(),
+                ),
+        )
+        val auth = HttpAuthService(authApi, cookieJar, api)
+        val result = auth.login("admin@gmail.com", "admin123")
+        assertTrue(result is AuthLoginResult.Authenticated)
+        val user = (result as AuthLoginResult.Authenticated).user
+        assertTrue(user.isPlatformAdministrator)
+        assertTrue(cookieJar.hasSessionCookie())
+        assertEquals("admin@gmail.com", user.email)
+    }
+
+    @Test
+    fun login_badCredentials_throws() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(401)
+                .setBody(
+                    """{"data":null,"error":{"type":"ERR_KIND_AUTH_FAILED",
+                    "code":"ERR_CODE_INVALID_CREDENTIALS",
+                    "description":{"message":"The email or password you entered is incorrect."}}}""",
+                ),
+        )
+        val auth = HttpAuthService(authApi, cookieJar, api)
+        try {
+            auth.login("x@y.com", "bad")
+            error("expected ApiException")
+        } catch (e: ApiException) {
+            assertTrue(e.failure is ApiFailure.AuthFailed)
+            assertTrue(e.failure.isCredentialFailure)
+        }
+    }
+
+    @Test
+    fun me_restoresUserWhenCookiePresent() = runTest {
+        cookieJar.saveFromResponse(
+            server.url("/"),
+            listOf(
+                okhttp3.Cookie.Builder()
+                    .name("convene_session")
+                    .value("tok")
+                    .domain(server.hostName)
+                    .path("/")
+                    .build(),
+            ),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"user":{"id":"u1","email":"admin@gmail.com",
+                "is_platform_administrator":true,"is_general_admin":false,"memberships":[]}},"error":null}""",
+            ),
+        )
+        val auth = HttpAuthService(authApi, cookieJar, api)
+        val user = auth.me()
+        assertEquals("admin@gmail.com", user?.email)
+    }
+
+    @Test
+    fun venueList_usesOrgIdQuery_forMember() = runTest {
+        val foodOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Food)
+        val session = ConveneSession(
+            authService = Provider { MockAuthService() },
+            cookieJar = cookieJar,
+        )
+        session.handleSignedIn(
+            com.ashapps.convene.data.model.User(
+                email = "food@x.com",
+                memberships = listOf(
+                    com.ashapps.convene.data.model.OrgMembership(foodOrg, "food", "admin"),
+                ),
+            ),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"venues":[{"id":"0198c2d1-0000-7000-8000-000000000111",
+                "org_id":"$foodOrg","name":"Food Court A","description":"Lunch",
+                "is_hidden":false}]},"error":null}""",
+            ),
+        )
+        val venues = HttpVenueService(venueApi, statusApi, eventApi, session, api).fetchVenues()
+        assertEquals(1, venues.size)
+        assertEquals("Food Court A", venues[0].name)
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(recorded.path!!.contains("org_id=$foodOrg"))
+    }
+
+    @Test
+    fun venueDetail_mapsDto() = runTest {
+        val foodOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Food)
+        val id = "0198c2d1-0000-7000-8000-000000000111"
+        val session = ConveneSession(
+            authService = Provider { MockAuthService() },
+            cookieJar = cookieJar,
+        )
+        session.handleSignedIn(
+            com.ashapps.convene.data.model.User(email = "a@x.com", isPlatformAdministrator = true),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","org_id":"$foodOrg","name":"Food Court A",
+                "description":"Lunch","is_hidden":false},"error":null}""",
+            ),
+        )
+        val detail = HttpVenueService(venueApi, statusApi, eventApi, session, api).fetchVenueDetail(java.util.UUID.fromString(id))
+        assertEquals("Food Court A", detail.venue.name)
+        assertEquals(foodOrg, detail.venue.orgId)
+    }
+
+    @Test
+    fun createVenue_postsBody_andMapsResponse() = runTest {
+        val foodOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Food)
+        val id = "0198c2d1-0000-7000-8000-000000000222"
+        val session = ConveneSession(
+            authService = Provider { MockAuthService() },
+            cookieJar = cookieJar,
+        )
+        session.handleSignedIn(
+            com.ashapps.convene.data.model.User(email = "admin@x.com", isPlatformAdministrator = true),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","org_id":"$foodOrg","name":"New Court",
+                "description":"Snacks","is_hidden":false},"error":null}""",
+            ),
+        )
+        val created = HttpVenueService(venueApi, statusApi, eventApi, session, api).createVenue(
+            com.ashapps.convene.data.model.VenueDraft(
+                name = "New Court",
+                description = "Snacks",
+                venueType = com.ashapps.convene.data.model.VenueType.FOOD,
+            ),
+        )
+        assertEquals("New Court", created.name)
+        assertEquals(foodOrg, created.orgId)
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", recorded.method)
+        assertTrue(recorded.path!!.endsWith("/venue") || recorded.path!!.contains("/venue"))
+        assertTrue(recorded.body.readUtf8().contains(foodOrg))
+    }
+
+    @Test
+    fun updateVenue_patchesName() = runTest {
+        val foodOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Food)
+        val id = "0198c2d1-0000-7000-8000-000000000111"
+        val session = ConveneSession(
+            authService = Provider { MockAuthService() },
+            cookieJar = cookieJar,
+        )
+        session.handleSignedIn(
+            com.ashapps.convene.data.model.User(email = "admin@x.com", isGeneralAdmin = true),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","org_id":"$foodOrg","name":"Renamed Court",
+                "description":"Updated","is_hidden":false},"error":null}""",
+            ),
+        )
+        val updated = HttpVenueService(venueApi, statusApi, eventApi, session, api).updateVenue(
+            java.util.UUID.fromString(id),
+            com.ashapps.convene.data.model.VenueDraft(
+                id = java.util.UUID.fromString(id),
+                name = "Renamed Court",
+                description = "Updated",
+                venueType = com.ashapps.convene.data.model.VenueType.FOOD,
+                orgId = foodOrg,
+            ),
+        )
+        assertEquals("Renamed Court", updated.name)
+        val recorded = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("PATCH", recorded.method)
+        assertTrue(recorded.path!!.contains(id))
+    }
+
+    @Test
+    fun createVenue_rejectsNonAdmin() = runTest {
+        val session = ConveneSession(
+            authService = Provider { MockAuthService() },
+            cookieJar = cookieJar,
+        )
+        session.handleSignedIn(
+            com.ashapps.convene.data.model.User(
+                email = "member@x.com",
+                memberships = listOf(
+                    com.ashapps.convene.data.model.OrgMembership(
+                        OrgCatalog.bySlug.getValue(AccessRulesOrg.Food),
+                        "food",
+                        "admin",
+                    ),
+                ),
+            ),
+        )
+        try {
+            HttpVenueService(venueApi, statusApi, eventApi, session, api).createVenue(
+                com.ashapps.convene.data.model.VenueDraft(
+                    name = "Nope",
+                    venueType = com.ashapps.convene.data.model.VenueType.FOOD,
+                ),
+            )
+            error("expected ApiException")
+        } catch (e: ApiException) {
+            assertTrue(e.failure is ApiFailure.Forbidden)
+        }
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun staffAllotment_listCreateDelete_forVenue() = runTest {
+        val foodOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Food)
+        val venueId = "0198c2d1-0000-7000-8000-000000000111"
+        val userId = "0198c2d0-0000-7000-8000-000000000042"
+        val allotmentId = "0198c2d1-0000-7000-8000-000000000333"
+        val session = ConveneSession(
+            authService = Provider { MockAuthService() },
+            cookieJar = cookieJar,
+        )
+        session.handleSignedIn(
+            com.ashapps.convene.data.model.User(
+                id = userId,
+                email = "admin@gmail.com",
+                isPlatformAdministrator = true,
+            ),
+        )
+        val staffApi = retrofit.create(StaffAllotmentApi::class.java)
+        val service = HttpStaffAllotmentService(staffApi, api, session)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"allotments":[{"id":"$allotmentId","org_id":"$foodOrg",
+                "org_member_id":"om1","target_type":"venue","target_id":"$venueId",
+                "venue_id":"$venueId","title":"Lead","description":"Shift notes",
+                "status":"upcoming"}]},"error":null}""",
+            ),
+        )
+        val listed = service.listForVenue(java.util.UUID.fromString(venueId))
+        assertEquals(1, listed.size)
+        assertEquals("Lead", listed[0].title)
+        assertEquals("Shift notes", listed[0].description)
+        val listReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(listReq.path!!.contains("target_type=venue"))
+        assertTrue(listReq.path!!.contains("target_id=$venueId"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$allotmentId","org_id":"$foodOrg","org_member_id":"om1",
+                "target_type":"venue","target_id":"$venueId","venue_id":"$venueId",
+                "title":"Food court lead","description":"Morning shift","status":"ongoing"},"error":null}""",
+            ),
+        )
+        val created = service.create(
+            com.ashapps.convene.data.model.StaffAllotmentCreate(
+                orgId = foodOrg,
+                targetId = java.util.UUID.fromString(venueId),
+                userId = userId,
+                title = "Food court lead",
+                description = "Morning shift",
+                status = com.ashapps.convene.data.model.WorkStatus.ONGOING,
+            ),
+        )
+        assertEquals("Food court lead", created.title)
+        assertEquals("Morning shift", created.description)
+        assertEquals(userId, created.userId)
+        val createReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", createReq.method)
+        val createBody = createReq.body.readUtf8()
+        assertTrue(createBody.contains(userId))
+        assertTrue(createBody.contains("Morning shift"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"0198c2d1-0000-7000-8000-000000000334","org_id":"$foodOrg",
+                "org_member_id":"om1","target_type":"venue","target_id":"$venueId",
+                "venue_id":"$venueId","title":"Second lead","status":"upcoming"},"error":null}""",
+            ),
+        )
+        val second = service.create(
+            com.ashapps.convene.data.model.StaffAllotmentCreate(
+                orgId = foodOrg,
+                targetId = java.util.UUID.fromString(venueId),
+                userId = userId,
+                title = "Second lead",
+            ),
+        )
+        assertEquals("Second lead", second.title)
+        assertEquals("POST", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(MockResponse().setBody("""{"data":{"deleted":true},"error":null}"""))
+        service.delete(java.util.UUID.fromString(allotmentId))
+        assertEquals("DELETE", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+    }
+
+    @Test
+    fun staffAllotment_forbidden_mapsApiFailure() = runTest {
+        val session = ConveneSession(
+            authService = Provider { MockAuthService() },
+            cookieJar = cookieJar,
+        )
+        session.handleSignedIn(
+            com.ashapps.convene.data.model.User(email = "a@x.com", isPlatformAdministrator = true),
+        )
+        val staffApi = retrofit.create(StaffAllotmentApi::class.java)
+        val service = HttpStaffAllotmentService(staffApi, api, session)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setBody(
+                    """{"data":null,"error":{"type":"ERR_KIND_FORBIDDEN",
+                    "code":"ERR_CODE_DEF_INTERNAL",
+                    "description":{"message":"Forbidden"}}}""",
+                ),
+        )
+        try {
+            service.listForVenue(java.util.UUID.randomUUID())
+            error("expected ApiException")
+        } catch (e: ApiException) {
+            assertTrue(e.failure is ApiFailure.Forbidden)
+        }
+    }
+
+    @Test
+    fun statusUpdate_listCreateDelete_forVenue() = runTest {
+        val foodOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Food)
+        val venueId = "0198c2d1-0000-7000-8000-000000000111"
+        val updateId = "0198c2d1-0000-7000-8000-000000000444"
+        val service = HttpStatusUpdateService(statusApi, venueApi, api)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"updates":[{"id":"$updateId","org_id":"$foodOrg",
+                "target_type":"venue","target_id":"$venueId","message":"Doors open",
+                "category":"INFO","severity":"LOW","source":"MANUAL"}]},"error":null}""",
+            ),
+        )
+        val listed = service.list(
+            com.ashapps.convene.data.model.StatusTarget(
+                com.ashapps.convene.data.model.StatusTargetType.VENUE,
+                java.util.UUID.fromString(venueId),
+            ),
+        )
+        assertEquals(1, listed.size)
+        assertEquals("Doors open", listed[0].message)
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$updateId","org_id":"$foodOrg","target_type":"venue",
+                "target_id":"$venueId","message":"Doors open at 9","category":"INFO",
+                "severity":"LOW","source":"MANUAL"},"error":null}""",
+            ),
+        )
+        service.create(
+            com.ashapps.convene.data.model.StatusUpdateEntry(
+                target = com.ashapps.convene.data.model.StatusTarget(
+                    com.ashapps.convene.data.model.StatusTargetType.VENUE,
+                    java.util.UUID.fromString(venueId),
+                ),
+                message = "Doors open at 9",
+                orgId = foodOrg,
+            ),
+        )
+        assertEquals("POST", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(MockResponse().setBody("""{"data":{"deleted":true},"error":null}"""))
+        service.delete(
+            java.util.UUID.fromString(updateId),
+            com.ashapps.convene.data.model.StatusTarget(
+                com.ashapps.convene.data.model.StatusTargetType.VENUE,
+                java.util.UUID.fromString(venueId),
+            ),
+        )
+        assertEquals("DELETE", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+    }
+
+    @Test
+    fun statusUpdate_createForEventAndAccommodationPool() = runTest {
+        val hallOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Hall)
+        val accOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Accommodation)
+        val eventId = "0198c2d1-0000-7000-8000-000000000211"
+        val poolId = "0198c2d1-0000-7000-8000-000000000311"
+        val service = HttpStatusUpdateService(statusApi, venueApi, api)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"0198c2d1-0000-7000-8000-000000000411","org_id":"$hallOrg",
+                "target_type":"event","target_id":"$eventId","message":"Doors open",
+                "category":"INFO","severity":"LOW","source":"MANUAL"},"error":null}""",
+            ),
+        )
+        service.create(
+            com.ashapps.convene.data.model.StatusUpdateEntry(
+                target = com.ashapps.convene.data.model.StatusTarget(
+                    com.ashapps.convene.data.model.StatusTargetType.EVENT,
+                    java.util.UUID.fromString(eventId),
+                ),
+                message = "Doors open",
+            ),
+        )
+        val eventBody = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+        assertTrue(eventBody.contains("\"target_type\":\"event\""))
+        assertTrue(eventBody.contains("\"org_id\":\"$hallOrg\""))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"0198c2d1-0000-7000-8000-000000000412","org_id":"$accOrg",
+                "target_type":"accommodation_pool","target_id":"$poolId","message":"Desk open",
+                "category":"ACCOMMODATION","severity":"LOW","source":"MANUAL"},"error":null}""",
+            ),
+        )
+        service.create(
+            com.ashapps.convene.data.model.StatusUpdateEntry(
+                target = com.ashapps.convene.data.model.StatusTarget(
+                    com.ashapps.convene.data.model.StatusTargetType.ACCOMMODATION_POOL,
+                    java.util.UUID.fromString(poolId),
+                ),
+                message = "Desk open",
+                category = com.ashapps.convene.data.model.StatusCategory.ACCOMMODATION,
+            ),
+        )
+        val poolBody = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+        assertTrue(poolBody.contains("\"target_type\":\"accommodation_pool\""))
+        assertTrue(poolBody.contains("\"org_id\":\"$accOrg\""))
+    }
+
+    @Test
+    fun transport_listCreateAllotComplete() = runTest {
+        val transportOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Transport)
+        val id = "0198c2d1-0000-7000-8000-000000000555"
+        val service = HttpTransportService(transportApi, api)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"requests":[{"id":"$id","org_id":"$transportOrg","status":"NEW",
+                "guest_name":"Meera","pickup_location":"AIRPORT",
+                "expected_at":"2026-09-21T10:00:00Z"}]},"error":null}""",
+            ),
+        )
+        val listed = service.fetchTransportTasks()
+        assertEquals(1, listed.size)
+        assertEquals(com.ashapps.convene.data.model.TransportRequestStatus.NEW, listed[0].status)
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","org_id":"$transportOrg","status":"NEW",
+                "guest_name":"Meera","guest_email":"meera@example.com",
+                "pickup_location":"AIRPORT",
+                "expected_at":"2026-09-21T10:00:00Z",
+                "provisional_password":"temp-once"},"error":null}""",
+            ),
+        )
+        val created = service.submitCabRequest(
+            com.ashapps.convene.data.model.CabRequestDraft(
+                guestName = "Meera",
+                guestEmail = "meera@example.com",
+                pickupLocation = com.ashapps.convene.data.model.PickupLocation.AIRPORT,
+                expectedAt = 1_779_000_000_000L,
+            ),
+        )
+        assertEquals("temp-once", created.provisionalPassword)
+        val createReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(createReq.path!!.contains("/transport/new"))
+        val createBody = createReq.body.readUtf8()
+        assertTrue(createBody.contains("guest_email"))
+        assertTrue(createBody.contains("meera@example.com"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","org_id":"$transportOrg","status":"ALLOTTED",
+                "guest_name":"Meera","pickup_location":"AIRPORT",
+                "expected_at":"2026-09-21T10:00:00Z",
+                "fleet":{"registration_number":"TN 09 AB 1234","driver_name":"Kumar",
+                "driver_contact":"+91","car_model":"Innova"}},"error":null}""",
+            ),
+        )
+        service.assignFleet(
+            java.util.UUID.fromString(id),
+            com.ashapps.convene.data.model.TransportFleetAssignment(
+                "TN 09 AB 1234", "Kumar", "+91", "Innova",
+            ),
+        )
+        assertTrue(server.takeRequest(2, TimeUnit.SECONDS)!!.path!!.contains("/allot"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","org_id":"$transportOrg","status":"NEW",
+                "guest_name":"Meera","pickup_location":"AIRPORT",
+                "expected_at":"2026-09-21T10:00:00Z"},"error":null}""",
+            ),
+        )
+        service.clearAllotment(java.util.UUID.fromString(id))
+        val clearReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("PATCH", clearReq.method)
+        assertTrue(clearReq.body.readUtf8().contains("NEW"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","org_id":"$transportOrg","status":"CANCELLED",
+                "guest_name":"Meera","pickup_location":"AIRPORT",
+                "expected_at":"2026-09-21T10:00:00Z",
+                "cancellation_reason":"Delayed"},"error":null}""",
+            ),
+        )
+        service.cancelRequest(java.util.UUID.fromString(id), "Delayed")
+        assertEquals("PATCH", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","org_id":"$transportOrg","status":"NEW",
+                "guest_name":"Meera","pickup_location":"AIRPORT",
+                "expected_at":"2026-09-21T10:00:00Z"},"error":null}""",
+            ),
+        )
+        service.reopenAsNew(java.util.UUID.fromString(id))
+        assertTrue(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8().contains("NEW"))
+    }
+
+    @Test
+    fun accommodation_listCreateRoomAllotMe() = runTest {
+        val poolId = "0198c2d1-0000-7000-8000-000000000301"
+        val roomId = "0198c2d1-0000-7000-8000-000000000312"
+        val allotId = "0198c2d1-0000-7000-8000-000000000313"
+        val service = HttpAccommodationService(accommodationApi, api)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"pools":[{"id":"$poolId","name":"North Residency","location":"Gate 2",
+                "status":"READY","rooms":[]}]},"error":null}""",
+            ),
+        )
+        val pools = service.fetchPools()
+        assertEquals(1, pools.size)
+        assertEquals("North Residency", pools[0].name)
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$roomId","pool_id":"$poolId","number":"N-101","floor":"Ground",
+                "room_type":"TWIN","capacity":2,"available_beds":2,"allotments":[]},"error":null}""",
+            ),
+        )
+        val room = service.createRoom(
+            java.util.UUID.fromString(poolId),
+            com.ashapps.convene.data.model.AccommodationRoomDraft("N-101", "Ground"),
+        )
+        assertEquals("N-101", room.number)
+        assertTrue(server.takeRequest(2, TimeUnit.SECONDS)!!.path!!.contains("/rooms"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$allotId","room_id":"$roomId","guest_name":"Ananya",
+                "guest_email":"ananya@example.com","check_in_at":"2026-09-21T14:00:00Z",
+                "check_out_at":"2026-09-24T11:00:00Z","provisional_password":"temp-once"},
+                "error":null}""",
+            ),
+        )
+        val allotted = service.assignGuest(
+            java.util.UUID.fromString(poolId),
+            java.util.UUID.fromString(roomId),
+            com.ashapps.convene.data.model.BedAllotDraft(
+                guestName = "Ananya",
+                guestEmail = "ananya@example.com",
+                checkInAt = 1_779_000_000_000L,
+                checkOutAt = 1_779_259_200_000L,
+            ),
+        )
+        assertEquals("temp-once", allotted.provisionalPassword)
+        val allotReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(allotReq.path!!.contains("/allot"))
+        assertTrue(allotReq.body.readUtf8().contains("guest_email"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"state":"REQUESTED","check_in_at":"2026-09-21T14:00:00Z",
+                "check_out_at":"2026-09-24T11:00:00Z"},"error":null}""",
+            ),
+        )
+        val me = service.fetchMyStatus()
+        assertEquals(com.ashapps.convene.data.model.SelfAccommodationState.REQUESTED, me.state)
+        assertNull(me.poolName)
+    }
+
+    @Test
+    fun event_listDetailEntries() = runTest {
+        val eventId = "0198c2d1-0000-7000-8000-000000000401"
+        val venueId = "0198c2d1-0000-7000-8000-000000000402"
+        val regId = "0198c2d1-0000-7000-8000-000000000403"
+        val entryId = "0198c2d1-0000-7000-8000-000000000404"
+        val service = HttpEventService(eventApi, api)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"events":[{"id":"$eventId","venue_id":"$venueId","venue_name":"Main Hall",
+                "name":"Opening Keynote","description":"Welcome","start_at":"2026-09-21T10:00:00Z",
+                "end_at":"2026-09-21T11:00:00Z","speaker_count":1,
+                "latest_status":{"message":"Doors open"}}]},"error":null}""",
+            ),
+        )
+        val listed = service.fetchEvents()
+        assertEquals(1, listed.size)
+        assertEquals("Opening Keynote", listed[0].event.name)
+        assertEquals("Doors open", listed[0].event.statusSummary)
+        assertEquals("Main Hall", listed[0].venueName)
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$eventId","venue_id":"$venueId","venue_name":"Main Hall",
+                "name":"Opening Keynote","start_at":"2026-09-21T10:00:00Z","end_at":"2026-09-21T11:00:00Z",
+                "speaker_count":1,"speakers":[{"id":"0198c2d1-0000-7000-8000-000000000405",
+                "name":"Dr Meera","email":"meera@example.com","title":"Keynote",
+                "transport":{"status":"ALLOTTED"},"accommodation":{"state":"ALLOTTED",
+                "room_number":"S-1"}}]},"error":null}""",
+            ),
+        )
+        val detail = service.fetchEvent(java.util.UUID.fromString(eventId))
+        assertEquals(1, detail.event.speakers.size)
+        assertEquals("ALLOTTED", detail.event.speakers[0].transportStatus)
+        assertTrue(server.takeRequest(2, TimeUnit.SECONDS)!!.path!!.contains(eventId))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"registrations":[{"id":"$regId","event_id":"$eventId",
+                "name":"Priya","email":"priya@example.com","organization":"Amrita"}]},"error":null}""",
+            ),
+        )
+        val roster = service.fetchRegisteredAttendees(java.util.UUID.fromString(eventId))
+        assertEquals("Priya", roster.single().name)
+        assertTrue(server.takeRequest(2, TimeUnit.SECONDS)!!.path!!.contains("/registration"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"entries":[{"id":"$entryId","event_id":"$eventId","kind":"AD_HOC",
+                "attendee_name":"Walk In","email":"walk@example.com","entered_by":"gate"}]},
+                "error":null}""",
+            ),
+        )
+        val created = service.addAdHocEntry(
+            java.util.UUID.fromString(eventId),
+            com.ashapps.convene.data.model.EventEntryDraft("Walk In", "walk@example.com"),
+            "Gate desk",
+        )
+        assertEquals("Walk In", created.attendeeName)
+        val entryReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(entryReq.path!!.contains("/entry"))
+        assertTrue(entryReq.body.readUtf8().contains("AD_HOC"))
+    }
+}
+
+private typealias AccessRulesOrg = com.ashapps.convene.access.AccessRules.OrgSlug

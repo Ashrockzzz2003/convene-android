@@ -25,8 +25,19 @@ class MockStaffService @Inject constructor() : StaffService {
         StaffMember(uuid("51100003-0000-4000-8000-000000000003"), "Anita Joseph", "anita@vendor.example", null, StaffCategory.OTHER, setOf(Vertical.FOOD)),
     )
     private val storedAssignments = mutableListOf(
-        StaffAssignment(uuid("51200001-0000-4000-8000-000000000001"), members[0].id, StatusTarget(StatusTargetType.VENUE, MockVenueCatalog.hallId), "Venue lead", WorkStatus.ONGOING),
-        StaffAssignment(uuid("51200002-0000-4000-8000-000000000002"), members[1].id, StatusTarget(StatusTargetType.VENUE, MockVenueCatalog.hallId), "Stage crew"),
+        StaffAssignment(
+            uuid("51200001-0000-4000-8000-000000000001"),
+            members[0].id,
+            StatusTarget(StatusTargetType.VENUE, MockVenueCatalog.hallId),
+            "Venue lead",
+            status = WorkStatus.ONGOING,
+        ),
+        StaffAssignment(
+            uuid("51200002-0000-4000-8000-000000000002"),
+            members[1].id,
+            StatusTarget(StatusTargetType.VENUE, MockVenueCatalog.hallId),
+            "Stage crew",
+        ),
     )
 
     override suspend fun listMembers(query: String?, category: StaffCategory?) = lock.withLock {

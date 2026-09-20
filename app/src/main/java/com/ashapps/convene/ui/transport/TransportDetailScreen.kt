@@ -34,13 +34,20 @@ fun TransportDetailScreen(
     task: CabTask,
     onBack: () -> Unit,
     onAssign: (TransportFleetAssignment) -> Unit,
+    onClearAllotment: () -> Unit,
     onComplete: () -> Unit,
     onCancel: () -> Unit,
+    onReopenAsNew: () -> Unit,
+    onReopenAsAllotted: () -> Unit,
+    canAllot: Boolean = true,
     onStatus: () -> Unit = {},
     onNotify: () -> Unit = {},
 ) {
     var showAssign by remember { mutableStateOf(false) }
     val tone = task.status.tone()
+    val editingFleet = task.status == TransportRequestStatus.ALLOTTED ||
+        (task.status == TransportRequestStatus.CANCELLED && task.fleet != null)
+
     DetailContentScaffold("Transport › Cab", onBack, subtitle = task.status.name.replace('_', ' ')) {
         Column(
             Modifier.padding(ConveneSpacing.lg),
@@ -60,6 +67,13 @@ fun TransportDetailScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
+                task.guestEmail?.takeIf { it.isNotBlank() }?.let { email ->
+                    Text(
+                        email,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 task.fleet?.let { fleet ->
                     Text(
                         "${fleet.carModel} · ${fleet.registrationNumber}",
@@ -74,20 +88,58 @@ fun TransportDetailScreen(
                 }
             }
             task.notes?.takeIf { it.isNotBlank() }?.let { DetailCallout(it) }
-            if (task.status == TransportRequestStatus.NEW) {
-                DetailPrimaryAction("Assign cab", onClick = { showAssign = true })
+            task.cancellationReason?.takeIf { it.isNotBlank() }?.let {
+                DetailCallout("Cancelled: $it")
             }
-            if (task.status == TransportRequestStatus.ALLOTTED) {
-                DetailPrimaryAction("Complete trip", onClick = onComplete)
-            }
-            if (task.status == TransportRequestStatus.NEW || task.status == TransportRequestStatus.ALLOTTED) {
-                DetailSecondaryAction("Cancel request", onClick = onCancel, critical = true)
+
+            if (canAllot) {
+                when (task.status) {
+                    TransportRequestStatus.NEW -> {
+                        DetailPrimaryAction("Assign cab", onClick = { showAssign = true })
+                        DetailSecondaryAction("Cancel request", onClick = onCancel, critical = true)
+                    }
+                    TransportRequestStatus.ALLOTTED -> {
+                        DetailPrimaryAction("Complete trip", onClick = onComplete)
+                        DetailSecondaryAction("Edit fleet", onClick = { showAssign = true })
+                        DetailSecondaryAction("Clear allotment", onClick = onClearAllotment)
+                        DetailSecondaryAction("Cancel request", onClick = onCancel, critical = true)
+                    }
+                    TransportRequestStatus.CANCELLED -> {
+                        DetailPrimaryAction("Re-open as new", onClick = onReopenAsNew)
+                        if (task.fleet != null) {
+                            DetailSecondaryAction(
+                                "Restore allotment",
+                                onClick = onReopenAsAllotted,
+                            )
+                        }
+                        DetailSecondaryAction("Allot cab again", onClick = { showAssign = true })
+                    }
+                    TransportRequestStatus.DONE -> Unit
+                }
             }
             OpsSection(onStatus = onStatus, onNotify = onNotify)
         }
     }
-    if (showAssign) ModalBottomSheet(onDismissRequest = { showAssign = false }) {
-        AssignCabSheet { onAssign(it); showAssign = false }
+    if (showAssign && canAllot) {
+        ModalBottomSheet(onDismissRequest = { showAssign = false }) {
+            AssignCabSheet(
+                initial = task.fleet.takeIf { editingFleet },
+                title = if (task.status == TransportRequestStatus.ALLOTTED) {
+                    "Edit fleet"
+                } else {
+                    "Assign Cab"
+                },
+                confirmLabel = if (task.status == TransportRequestStatus.ALLOTTED) {
+                    "Save fleet"
+                } else {
+                    "Assign"
+                },
+                onAssign = {
+                    onAssign(it)
+                    showAssign = false
+                },
+            )
+        }
     }
 }
 

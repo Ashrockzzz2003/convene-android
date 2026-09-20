@@ -22,34 +22,62 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.ashapps.convene.data.model.AccommodationGuest
 import com.ashapps.convene.data.model.AccommodationRoomDraft
 import com.ashapps.convene.data.model.AccommodationRoomType
+import com.ashapps.convene.data.model.BedAllotDraft
+import com.ashapps.convene.data.model.StayRequestDraft
+import com.ashapps.convene.data.model.defaultStayWindow
 import com.ashapps.convene.ui.components.ChoiceChips
 import com.ashapps.convene.ui.components.FormSheetColumn
 
 @Composable
-fun AccommodationRequestSheet(onDone: () -> Unit) {
+fun AccommodationRequestSheet(onDone: (StayRequestDraft) -> Unit) {
+    val (defaultIn, defaultOut) = remember { defaultStayWindow() }
     FormSheetColumn {
         Text("Request Stay", style = MaterialTheme.typography.headlineSmall)
-        Text("Your stay request will be sent to the accommodation desk.")
-        Button(onDone, Modifier.fillMaxWidth()) { Text("Submit request") }
+        Text(
+            "Your stay request will be sent to the accommodation desk with a default 3-night window.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            {
+                onDone(StayRequestDraft(checkInAt = defaultIn, checkOutAt = defaultOut))
+            },
+            Modifier.fillMaxWidth(),
+        ) { Text("Submit request") }
         Spacer(Modifier.height(20.dp))
     }
 }
 
 @Composable
-fun AssignGuestSheet(onAssign: (AccommodationGuest, String?) -> Unit) {
+fun AssignGuestSheet(onAssign: (BedAllotDraft) -> Unit) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    val (defaultIn, defaultOut) = remember { defaultStayWindow() }
     FormSheetColumn {
         Text("Assign guest", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") })
         OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") })
         OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Notes") })
+        Text(
+            "Stay defaults to the next 3 nights (check-in / check-out required by API).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Button(
-            { onAssign(AccommodationGuest(name = name.trim(), email = email.trim()), notes.ifBlank { null }) },
+            {
+                onAssign(
+                    BedAllotDraft(
+                        guestName = name.trim(),
+                        guestEmail = email.trim(),
+                        notes = notes.ifBlank { null },
+                        checkInAt = defaultIn,
+                        checkOutAt = defaultOut,
+                    ),
+                )
+            },
             enabled = name.isNotBlank() && email.contains('@'),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Assign") }

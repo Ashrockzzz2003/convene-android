@@ -74,6 +74,11 @@ fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewMo
             contentPadding = PaddingValues(ConveneSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
         ) {
+            state.errorMessage?.let { message ->
+                item {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                }
+            }
             item {
                 DetailHeroCard {
                     DetailHeroHeader(
@@ -124,8 +129,8 @@ fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewMo
     }
     if (request) {
         ModalBottomSheet(onDismissRequest = { request = false }) {
-            AccommodationRequestSheet {
-                viewModel.requestStay()
+            AccommodationRequestSheet { draft ->
+                viewModel.requestStay(draft)
                 request = false
             }
         }

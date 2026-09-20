@@ -1,0 +1,522 @@
+package com.ashapps.convene.data.remote
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ApiEnvelope<T>(
+    val data: T? = null,
+    val error: ApiErrorBody? = null,
+)
+
+/**
+ * Backend `ErrResponse` — user-facing text lives in [description].message.
+ * Flat [message] is kept for older mocks / partial payloads.
+ */
+@Serializable
+data class ApiErrorBody(
+    val type: String? = null,
+    val code: String? = null,
+    @SerialName("dev_err") val devErr: String? = null,
+    val description: ApiErrorDescription? = null,
+    val message: String? = null,
+) {
+    val resolvedMessage: String?
+        get() = description?.message?.takeIf { it.isNotBlank() }
+            ?: message?.takeIf { it.isNotBlank() }
+}
+
+@Serializable
+data class ApiErrorDescription(
+    val type: String? = null,
+    val severity: String? = null,
+    val title: String? = null,
+    val message: String? = null,
+)
+
+@Serializable
+data class LoginRequest(
+    val email: String,
+    val password: String,
+)
+
+@Serializable
+data class LoginData(
+    val user: ApiUserDto,
+    val session: ApiSessionDto? = null,
+)
+
+@Serializable
+data class MeData(
+    val user: ApiUserDto,
+)
+
+@Serializable
+data class ApiUserDto(
+    val id: String,
+    val email: String,
+    @SerialName("is_platform_administrator") val isPlatformAdministrator: Boolean = false,
+    @SerialName("is_general_admin") val isGeneralAdmin: Boolean = false,
+    val memberships: List<ApiMembershipDto> = emptyList(),
+)
+
+@Serializable
+data class ApiMembershipDto(
+    @SerialName("org_id") val orgId: String,
+    @SerialName("org_slug") val orgSlug: String,
+    val role: String,
+)
+
+@Serializable
+data class ApiSessionDto(
+    val id: String? = null,
+    val identifier: String? = null,
+    val audience: String? = null,
+    @SerialName("idle_expires_at") val idleExpiresAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+)
+
+@Serializable
+data class VenueListData(
+    val venues: List<ApiVenueDto> = emptyList(),
+)
+
+@Serializable
+data class ApiVenueDto(
+    val id: String,
+    @SerialName("org_id") val orgId: String,
+    val name: String,
+    val description: String? = null,
+    val meta: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("is_hidden") val isHidden: Boolean = false,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class CreateVenueRequest(
+    @SerialName("org_id") val orgId: String,
+    val name: String,
+    val description: String? = null,
+    val meta: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("is_hidden") val isHidden: Boolean = false,
+)
+
+@Serializable
+data class PatchVenueRequest(
+    val name: String? = null,
+    val description: String? = null,
+    val meta: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("is_hidden") val isHidden: Boolean? = null,
+)
+
+@Serializable
+data class StaffAllotmentListData(
+    val allotments: List<ApiStaffAllotmentDto> = emptyList(),
+)
+
+@Serializable
+data class ApiStaffAllotmentDto(
+    val id: String,
+    @SerialName("org_id") val orgId: String,
+    @SerialName("org_member_id") val orgMemberId: String,
+    @SerialName("target_type") val targetType: String,
+    @SerialName("target_id") val targetId: String,
+    @SerialName("venue_id") val venueId: String? = null,
+    val title: String,
+    val description: String? = null,
+    val status: String? = null,
+    @SerialName("start_at") val startAt: String? = null,
+    @SerialName("end_at") val endAt: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class CreateStaffAllotmentRequest(
+    @SerialName("org_id") val orgId: String,
+    @SerialName("target_type") val targetType: String,
+    @SerialName("target_id") val targetId: String,
+    @SerialName("user_id") val userId: String,
+    val title: String,
+    @SerialName("venue_id") val venueId: String? = null,
+    val description: String? = null,
+    val status: String? = null,
+    @SerialName("start_at") val startAt: String? = null,
+    @SerialName("end_at") val endAt: String? = null,
+)
+
+@Serializable
+data class PatchStaffAllotmentRequest(
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("venue_id") val venueId: String? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val status: String? = null,
+    @SerialName("start_at") val startAt: String? = null,
+    @SerialName("end_at") val endAt: String? = null,
+)
+
+@Serializable
+data class DeleteResultData(
+    val deleted: Boolean = false,
+)
+
+@Serializable
+data class StatusUpdateListData(
+    val updates: List<ApiStatusUpdateDto> = emptyList(),
+)
+
+@Serializable
+data class ApiStatusUpdateDto(
+    val id: String,
+    @SerialName("org_id") val orgId: String,
+    @SerialName("target_type") val targetType: String,
+    @SerialName("target_id") val targetId: String,
+    val title: String? = null,
+    val message: String,
+    val category: String? = null,
+    val severity: String? = null,
+    val source: String? = null,
+    @SerialName("author_user_id") val authorUserId: String? = null,
+    val meta: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class CreateStatusUpdateRequest(
+    @SerialName("org_id") val orgId: String,
+    @SerialName("target_type") val targetType: String,
+    @SerialName("target_id") val targetId: String,
+    val message: String,
+    val title: String? = null,
+    val category: String? = null,
+    val severity: String? = null,
+    val meta: kotlinx.serialization.json.JsonElement? = null,
+)
+
+@Serializable
+data class PatchStatusUpdateRequest(
+    val title: String? = null,
+    val message: String? = null,
+    val category: String? = null,
+    val severity: String? = null,
+    val meta: kotlinx.serialization.json.JsonElement? = null,
+)
+
+@Serializable
+data class TransportListData(
+    val requests: List<ApiTransportDto> = emptyList(),
+)
+
+@Serializable
+data class TransportSelfData(
+    val request: ApiTransportDto? = null,
+)
+
+@Serializable
+data class ApiTransportDto(
+    val id: String,
+    @SerialName("org_id") val orgId: String? = null,
+    val status: String,
+    @SerialName("requester_user_id") val requesterUserId: String? = null,
+    @SerialName("guest_name") val guestName: String,
+    @SerialName("guest_email") val guestEmail: String? = null,
+    val notes: String? = null,
+    @SerialName("pickup_location") val pickupLocation: String,
+    @SerialName("pickup_maps_url") val pickupMapsUrl: String? = null,
+    @SerialName("expected_at") val expectedAt: String? = null,
+    val fleet: ApiTransportFleetDto? = null,
+    @SerialName("cancellation_reason") val cancellationReason: String? = null,
+    @SerialName("staff_allotments") val staffAllotments: List<ApiTransportStaffDto> = emptyList(),
+    @SerialName("latest_status") val latestStatus: ApiTransportLatestStatusDto? = null,
+    @SerialName("provisional_password") val provisionalPassword: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ApiTransportFleetDto(
+    @SerialName("registration_number") val registrationNumber: String,
+    @SerialName("driver_name") val driverName: String,
+    @SerialName("driver_contact") val driverContact: String,
+    @SerialName("car_model") val carModel: String,
+)
+
+@Serializable
+data class ApiTransportStaffDto(
+    val id: String? = null,
+    @SerialName("org_member_id") val orgMemberId: String? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val status: String? = null,
+)
+
+@Serializable
+data class ApiTransportLatestStatusDto(
+    val id: String? = null,
+    val message: String? = null,
+    val severity: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class CreateTransportRequest(
+    @SerialName("guest_name") val guestName: String,
+    @SerialName("guest_email") val guestEmail: String? = null,
+    val notes: String? = null,
+    @SerialName("pickup_location") val pickupLocation: String,
+    @SerialName("pickup_maps_url") val pickupMapsUrl: String? = null,
+    @SerialName("expected_at") val expectedAt: String,
+)
+
+@Serializable
+data class AllotTransportRequest(
+    @SerialName("registration_number") val registrationNumber: String,
+    @SerialName("driver_name") val driverName: String,
+    @SerialName("driver_contact") val driverContact: String,
+    @SerialName("car_model") val carModel: String,
+)
+
+@Serializable
+data class PatchTransportRequest(
+    val status: String,
+    @SerialName("cancellation_reason") val cancellationReason: String? = null,
+)
+
+// --- Accommodation / Stay ---
+
+@Serializable
+data class AccommodationPoolListData(
+    val pools: List<ApiAccommodationPoolDto> = emptyList(),
+)
+
+@Serializable
+data class AccommodationRoomListData(
+    val rooms: List<ApiAccommodationRoomDto> = emptyList(),
+)
+
+@Serializable
+data class ApiAccommodationPoolDto(
+    val id: String,
+    @SerialName("org_id") val orgId: String? = null,
+    val name: String,
+    val location: String? = null,
+    val status: String? = null,
+    val capacity: Int? = null,
+    @SerialName("allotted_count") val allottedCount: Int? = null,
+    val rooms: List<ApiAccommodationRoomDto> = emptyList(),
+    @SerialName("staff_allotments") val staffAllotments: List<ApiTransportStaffDto> = emptyList(),
+    @SerialName("latest_status") val latestStatus: ApiTransportLatestStatusDto? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ApiAccommodationRoomDto(
+    val id: String,
+    @SerialName("pool_id") val poolId: String? = null,
+    val number: String,
+    val floor: String? = null,
+    @SerialName("room_type") val roomType: String? = null,
+    val capacity: Int = 1,
+    val notes: String? = null,
+    @SerialName("available_beds") val availableBeds: Int? = null,
+    val allotments: List<ApiBedAllotmentDto> = emptyList(),
+    @SerialName("staff_allotments") val staffAllotments: List<ApiTransportStaffDto> = emptyList(),
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ApiBedAllotmentDto(
+    val id: String,
+    @SerialName("room_id") val roomId: String? = null,
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("guest_name") val guestName: String,
+    @SerialName("guest_email") val guestEmail: String,
+    val notes: String? = null,
+    @SerialName("check_in_at") val checkInAt: String? = null,
+    @SerialName("check_out_at") val checkOutAt: String? = null,
+    @SerialName("allotted_at") val allottedAt: String? = null,
+    @SerialName("provisional_password") val provisionalPassword: String? = null,
+)
+
+@Serializable
+data class ApiSelfAccommodationDto(
+    val state: String,
+    @SerialName("pool_name") val poolName: String? = null,
+    @SerialName("room_number") val roomNumber: String? = null,
+    @SerialName("allotment_id") val allotmentId: String? = null,
+    @SerialName("check_in_at") val checkInAt: String? = null,
+    @SerialName("check_out_at") val checkOutAt: String? = null,
+)
+
+@Serializable
+data class CreateAccommodationPoolRequest(
+    val name: String,
+    val location: String,
+)
+
+@Serializable
+data class CreateAccommodationRoomRequest(
+    val number: String,
+    val floor: String,
+    @SerialName("room_type") val roomType: String,
+    val capacity: Int,
+    val notes: String? = null,
+)
+
+@Serializable
+data class PatchAccommodationRoomRequest(
+    val number: String? = null,
+    val floor: String? = null,
+    @SerialName("room_type") val roomType: String? = null,
+    val capacity: Int? = null,
+    val notes: String? = null,
+)
+
+@Serializable
+data class CreateBedAllotmentRequest(
+    @SerialName("guest_name") val guestName: String,
+    @SerialName("guest_email") val guestEmail: String,
+    val notes: String? = null,
+    @SerialName("check_in_at") val checkInAt: String,
+    @SerialName("check_out_at") val checkOutAt: String,
+)
+
+@Serializable
+data class CreateStayRequestBody(
+    @SerialName("check_in_at") val checkInAt: String,
+    @SerialName("check_out_at") val checkOutAt: String,
+)
+
+// --- Event ---
+
+@Serializable
+data class EventListData(
+    val events: List<ApiEventDto> = emptyList(),
+)
+
+@Serializable
+data class EventSpeakerListData(
+    val speakers: List<ApiEventSpeakerDto> = emptyList(),
+)
+
+@Serializable
+data class EventRegistrationListData(
+    val registrations: List<ApiEventRegistrationDto> = emptyList(),
+)
+
+@Serializable
+data class EventEntryListData(
+    val entries: List<ApiEventEntryDto> = emptyList(),
+)
+
+@Serializable
+data class ApiEventDto(
+    val id: String,
+    @SerialName("org_id") val orgId: String? = null,
+    @SerialName("venue_id") val venueId: String,
+    @SerialName("venue_name") val venueName: String? = null,
+    val name: String,
+    val description: String? = null,
+    @SerialName("start_at") val startAt: String? = null,
+    @SerialName("end_at") val endAt: String? = null,
+    @SerialName("poster_url") val posterUrl: String? = null,
+    @SerialName("speaker_count") val speakerCount: Int = 0,
+    val speakers: List<ApiEventSpeakerDto> = emptyList(),
+    @SerialName("staff_allotments") val staffAllotments: List<ApiTransportStaffDto> = emptyList(),
+    @SerialName("latest_status") val latestStatus: ApiTransportLatestStatusDto? = null,
+    @SerialName("status_summary") val statusSummary: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ApiEventSpeakerDto(
+    val id: String,
+    @SerialName("event_id") val eventId: String? = null,
+    @SerialName("user_id") val userId: String? = null,
+    val name: String,
+    val email: String,
+    val title: String? = null,
+    val transport: ApiSpeakerTransportDto? = null,
+    val accommodation: ApiSpeakerAccommodationDto? = null,
+)
+
+@Serializable
+data class ApiSpeakerTransportDto(
+    val status: String? = null,
+    @SerialName("request_id") val requestId: String? = null,
+)
+
+@Serializable
+data class ApiSpeakerAccommodationDto(
+    val state: String? = null,
+    @SerialName("pool_name") val poolName: String? = null,
+    @SerialName("room_number") val roomNumber: String? = null,
+    @SerialName("check_in_at") val checkInAt: String? = null,
+    @SerialName("check_out_at") val checkOutAt: String? = null,
+)
+
+@Serializable
+data class ApiEventRegistrationDto(
+    val id: String,
+    @SerialName("event_id") val eventId: String? = null,
+    val name: String,
+    val email: String,
+    val organization: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class ApiEventEntryDto(
+    val id: String,
+    @SerialName("event_id") val eventId: String,
+    val kind: String,
+    @SerialName("registration_id") val registrationId: String? = null,
+    @SerialName("attendee_name") val attendeeName: String,
+    val email: String? = null,
+    val organization: String? = null,
+    @SerialName("gate_note") val gateNote: String? = null,
+    @SerialName("entered_by") val enteredBy: String? = null,
+    @SerialName("entered_at") val enteredAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class CreateEventRequest(
+    @SerialName("venue_id") val venueId: String,
+    val name: String,
+    val description: String? = null,
+    @SerialName("start_at") val startAt: String,
+    @SerialName("end_at") val endAt: String,
+    @SerialName("poster_url") val posterUrl: String? = null,
+)
+
+@Serializable
+data class CreateEventRegistrationRequest(
+    val name: String,
+    val email: String,
+    val organization: String? = null,
+)
+
+@Serializable
+data class CreateEventEntryRequest(
+    val kind: String,
+    @SerialName("registration_ids") val registrationIds: List<String>? = null,
+    @SerialName("attendee_name") val attendeeName: String? = null,
+    val email: String? = null,
+    val organization: String? = null,
+    @SerialName("gate_note") val gateNote: String? = null,
+)
+
+@Serializable
+data class PatchEventEntryRequest(
+    @SerialName("attendee_name") val attendeeName: String? = null,
+    val email: String? = null,
+    val organization: String? = null,
+    @SerialName("gate_note") val gateNote: String? = null,
+)

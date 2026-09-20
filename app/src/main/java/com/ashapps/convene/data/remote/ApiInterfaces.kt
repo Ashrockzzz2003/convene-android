@@ -1,0 +1,246 @@
+package com.ashapps.convene.data.remote
+
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface AuthApi {
+    @POST("auth/login")
+    suspend fun login(@Body body: LoginRequest): Response<ApiEnvelope<LoginData>>
+
+    @GET("auth/me")
+    suspend fun me(): Response<ApiEnvelope<MeData>>
+}
+
+interface VenueApi {
+    @GET("venue")
+    suspend fun listVenues(
+        @Query("org_id") orgId: String? = null,
+        @Query("include_hidden") includeHidden: Boolean? = null,
+    ): Response<ApiEnvelope<VenueListData>>
+
+    @GET("venue/{id}")
+    suspend fun getVenue(@Path("id") id: String): Response<ApiEnvelope<ApiVenueDto>>
+
+    @POST("venue")
+    suspend fun createVenue(@Body body: CreateVenueRequest): Response<ApiEnvelope<ApiVenueDto>>
+
+    @PATCH("venue/{id}")
+    suspend fun updateVenue(
+        @Path("id") id: String,
+        @Body body: PatchVenueRequest,
+    ): Response<ApiEnvelope<ApiVenueDto>>
+}
+
+interface StaffAllotmentApi {
+    @GET("staffallotment")
+    suspend fun list(
+        @Query("org_id") orgId: String? = null,
+        @Query("target_type") targetType: String? = null,
+        @Query("target_id") targetId: String? = null,
+        @Query("venue_id") venueId: String? = null,
+        @Query("mine") mine: Boolean? = null,
+    ): Response<ApiEnvelope<StaffAllotmentListData>>
+
+    @GET("staffallotment/{id}")
+    suspend fun get(@Path("id") id: String): Response<ApiEnvelope<ApiStaffAllotmentDto>>
+
+    @POST("staffallotment")
+    suspend fun create(
+        @Body body: CreateStaffAllotmentRequest,
+    ): Response<ApiEnvelope<ApiStaffAllotmentDto>>
+
+    @PATCH("staffallotment/{id}")
+    suspend fun update(
+        @Path("id") id: String,
+        @Body body: PatchStaffAllotmentRequest,
+    ): Response<ApiEnvelope<ApiStaffAllotmentDto>>
+
+    @retrofit2.http.DELETE("staffallotment/{id}")
+    suspend fun delete(@Path("id") id: String): Response<ApiEnvelope<DeleteResultData>>
+}
+
+interface StatusUpdateApi {
+    @GET("statusupdate")
+    suspend fun list(
+        @Query("org_id") orgId: String? = null,
+        @Query("target_type") targetType: String? = null,
+        @Query("target_id") targetId: String? = null,
+    ): Response<ApiEnvelope<StatusUpdateListData>>
+
+    @GET("statusupdate/{id}")
+    suspend fun get(@Path("id") id: String): Response<ApiEnvelope<ApiStatusUpdateDto>>
+
+    @POST("statusupdate")
+    suspend fun create(
+        @Body body: CreateStatusUpdateRequest,
+    ): Response<ApiEnvelope<ApiStatusUpdateDto>>
+
+    @PATCH("statusupdate/{id}")
+    suspend fun update(
+        @Path("id") id: String,
+        @Body body: PatchStatusUpdateRequest,
+    ): Response<ApiEnvelope<ApiStatusUpdateDto>>
+
+    @retrofit2.http.DELETE("statusupdate/{id}")
+    suspend fun delete(@Path("id") id: String): Response<ApiEnvelope<DeleteResultData>>
+}
+
+interface TransportApi {
+    @GET("transport")
+    suspend fun list(
+        @Query("status") status: String? = null,
+    ): Response<ApiEnvelope<TransportListData>>
+
+    @GET("transport/{id}")
+    suspend fun get(@Path("id") id: String): Response<ApiEnvelope<ApiTransportDto>>
+
+    @POST("transport/new")
+    suspend fun createDesk(
+        @Body body: CreateTransportRequest,
+    ): Response<ApiEnvelope<ApiTransportDto>>
+
+    @POST("transport/{id}/allot")
+    suspend fun allot(
+        @Path("id") id: String,
+        @Body body: AllotTransportRequest,
+    ): Response<ApiEnvelope<ApiTransportDto>>
+
+    @PATCH("transport/{id}")
+    suspend fun update(
+        @Path("id") id: String,
+        @Body body: PatchTransportRequest,
+    ): Response<ApiEnvelope<ApiTransportDto>>
+
+    @GET("transport/self")
+    suspend fun getSelf(): Response<ApiEnvelope<TransportSelfData>>
+
+    @POST("transport/self")
+    suspend fun createSelf(
+        @Body body: CreateTransportRequest,
+    ): Response<ApiEnvelope<ApiTransportDto>>
+}
+
+interface AccommodationApi {
+    @GET("accommodation/pool")
+    suspend fun listPools(): Response<ApiEnvelope<AccommodationPoolListData>>
+
+    @GET("accommodation/pool/{id}")
+    suspend fun getPool(@Path("id") id: String): Response<ApiEnvelope<ApiAccommodationPoolDto>>
+
+    @POST("accommodation/pool")
+    suspend fun createPool(
+        @Body body: CreateAccommodationPoolRequest,
+    ): Response<ApiEnvelope<ApiAccommodationPoolDto>>
+
+    @GET("accommodation/pool/{id}/rooms")
+    suspend fun listRooms(
+        @Path("id") poolId: String,
+    ): Response<ApiEnvelope<AccommodationRoomListData>>
+
+    @POST("accommodation/pool/{id}/rooms")
+    suspend fun createRoom(
+        @Path("id") poolId: String,
+        @Body body: CreateAccommodationRoomRequest,
+    ): Response<ApiEnvelope<ApiAccommodationRoomDto>>
+
+    @GET("accommodation/pool/{id}/rooms/{roomId}")
+    suspend fun getRoom(
+        @Path("id") poolId: String,
+        @Path("roomId") roomId: String,
+    ): Response<ApiEnvelope<ApiAccommodationRoomDto>>
+
+    @PATCH("accommodation/pool/{id}/rooms/{roomId}")
+    suspend fun updateRoom(
+        @Path("id") poolId: String,
+        @Path("roomId") roomId: String,
+        @Body body: PatchAccommodationRoomRequest,
+    ): Response<ApiEnvelope<ApiAccommodationRoomDto>>
+
+    @retrofit2.http.DELETE("accommodation/pool/{id}/rooms/{roomId}")
+    suspend fun deleteRoom(
+        @Path("id") poolId: String,
+        @Path("roomId") roomId: String,
+    ): Response<ApiEnvelope<DeleteResultData>>
+
+    @POST("accommodation/pool/{id}/rooms/{roomId}/allot")
+    suspend fun allotBed(
+        @Path("id") poolId: String,
+        @Path("roomId") roomId: String,
+        @Body body: CreateBedAllotmentRequest,
+    ): Response<ApiEnvelope<ApiBedAllotmentDto>>
+
+    @retrofit2.http.DELETE("accommodation/pool/{id}/rooms/{roomId}/allot/{allotId}")
+    suspend fun deleteAllotment(
+        @Path("id") poolId: String,
+        @Path("roomId") roomId: String,
+        @Path("allotId") allotId: String,
+    ): Response<ApiEnvelope<DeleteResultData>>
+
+    @GET("accommodation/me")
+    suspend fun me(): Response<ApiEnvelope<ApiSelfAccommodationDto>>
+
+    @POST("accommodation/request")
+    suspend fun requestStay(
+        @Body body: CreateStayRequestBody,
+    ): Response<ApiEnvelope<ApiSelfAccommodationDto>>
+}
+
+interface EventApi {
+    @GET("event")
+    suspend fun list(
+        @Query("venue_id") venueId: String? = null,
+    ): Response<ApiEnvelope<EventListData>>
+
+    @GET("event/{id}")
+    suspend fun get(@Path("id") id: String): Response<ApiEnvelope<ApiEventDto>>
+
+    @POST("event")
+    suspend fun create(
+        @Body body: CreateEventRequest,
+    ): Response<ApiEnvelope<ApiEventDto>>
+
+    @GET("event/{id}/speaker")
+    suspend fun listSpeakers(
+        @Path("id") eventId: String,
+    ): Response<ApiEnvelope<EventSpeakerListData>>
+
+    @GET("event/{id}/registration")
+    suspend fun listRegistrations(
+        @Path("id") eventId: String,
+    ): Response<ApiEnvelope<EventRegistrationListData>>
+
+    @POST("event/{id}/registration")
+    suspend fun createRegistration(
+        @Path("id") eventId: String,
+        @Body body: CreateEventRegistrationRequest,
+    ): Response<ApiEnvelope<ApiEventRegistrationDto>>
+
+    @GET("event/{id}/entry")
+    suspend fun listEntries(
+        @Path("id") eventId: String,
+    ): Response<ApiEnvelope<EventEntryListData>>
+
+    @POST("event/{id}/entry")
+    suspend fun createEntries(
+        @Path("id") eventId: String,
+        @Body body: CreateEventEntryRequest,
+    ): Response<ApiEnvelope<EventEntryListData>>
+
+    @PATCH("event/{id}/entry/{entryId}")
+    suspend fun updateEntry(
+        @Path("id") eventId: String,
+        @Path("entryId") entryId: String,
+        @Body body: PatchEventEntryRequest,
+    ): Response<ApiEnvelope<ApiEventEntryDto>>
+
+    @retrofit2.http.DELETE("event/{id}/entry/{entryId}")
+    suspend fun deleteEntry(
+        @Path("id") eventId: String,
+        @Path("entryId") entryId: String,
+    ): Response<ApiEnvelope<DeleteResultData>>
+}

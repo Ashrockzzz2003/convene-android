@@ -5,12 +5,16 @@ import com.ashapps.convene.data.model.AuthChallengePurpose
 import com.ashapps.convene.data.model.AuthError
 import com.ashapps.convene.data.model.AuthException
 import com.ashapps.convene.data.model.AuthLoginResult
+import com.ashapps.convene.data.model.OrgMembership
 import com.ashapps.convene.data.model.User
+import com.ashapps.convene.data.remote.OrgCatalog
+import com.ashapps.convene.access.AccessRules.OrgSlug
 import javax.inject.Inject
 import javax.inject.Singleton
 
 interface AuthService {
     suspend fun login(email: String, password: String): AuthLoginResult
+    suspend fun me(): User?
     suspend fun verifyLoginOTP(challenge: AuthChallenge, code: String): User
     suspend fun resendOTP(challenge: AuthChallenge): AuthChallenge
     suspend fun recover(email: String): AuthChallenge
@@ -27,13 +31,18 @@ class MockAuthService @Inject constructor() : AuthService {
                 AuthChallenge(email = normalized, purpose = AuthChallengePurpose.FirstLogin),
             )
         }
-        return AuthLoginResult.Authenticated(User(email = normalized))
+        if (password == "wrong") {
+            throw AuthException(AuthError.InvalidCredentials)
+        }
+        return AuthLoginResult.Authenticated(mockUserFor(normalized))
     }
+
+    override suspend fun me(): User? = null
 
     override suspend fun verifyLoginOTP(challenge: AuthChallenge, code: String): User {
         DebugMockLatency.maybeDelay(50)
         validate(challenge, code)
-        return User(email = challenge.email)
+        return mockUserFor(challenge.email)
     }
 
     override suspend fun resendOTP(challenge: AuthChallenge): AuthChallenge {
@@ -64,5 +73,38 @@ class MockAuthService @Inject constructor() : AuthService {
             throw AuthException(AuthError.ExpiredOTP)
         }
         if (code != "123456") throw AuthException(AuthError.InvalidOTP)
+    }
+
+    companion object {
+        fun mockUserFor(email: String): User {
+            val normalized = email.trim().lowercase()
+            return when (normalized) {
+                "transport@example.com" -> User(
+                    email = normalized,
+                    memberships = listOf(
+                        OrgMembership(
+                            orgId = OrgCatalog.bySlug.getValue(OrgSlug.Transport),
+                            orgSlug = "transport",
+                            role = "admin",
+                        ),
+                    ),
+                )
+                "guest@example.com" -> User(email = normalized)
+                "finance-member@example.com" -> User(
+                    email = normalized,
+                    memberships = listOf(
+                        OrgMembership(
+                            orgId = OrgCatalog.bySlug.getValue(OrgSlug.Finance),
+                            orgSlug = "finance",
+                            role = "member",
+                        ),
+                    ),
+                )
+                else -> User(
+                    email = normalized,
+                    isPlatformAdministrator = true,
+                )
+            }
+        }
     }
 }

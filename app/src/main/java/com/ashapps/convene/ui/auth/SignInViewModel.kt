@@ -2,6 +2,7 @@ package com.ashapps.convene.ui.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ashapps.convene.api.ApiException
 import com.ashapps.convene.data.model.AuthChallenge
 import com.ashapps.convene.data.model.AuthException
 import com.ashapps.convene.data.model.AuthLoginResult
@@ -56,6 +57,8 @@ class SignInViewModel @Inject constructor(
                     is AuthLoginResult.RequiresOTP ->
                         _uiState.update { it.copy(pendingChallenge = result.challenge) }
                 }
+            } catch (error: ApiException) {
+                _uiState.update { it.copy(errorMessage = error.failure.userMessage) }
             } catch (error: AuthException) {
                 _uiState.update { it.copy(errorMessage = error.error.userMessage) }
             } catch (_: Exception) {

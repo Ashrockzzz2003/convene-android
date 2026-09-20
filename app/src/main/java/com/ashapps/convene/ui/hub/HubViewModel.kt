@@ -2,22 +2,100 @@ package com.ashapps.convene.ui.hub
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.ashapps.convene.data.model.*
-import com.ashapps.convene.data.service.*
+import com.ashapps.convene.api.ApiException
+import com.ashapps.convene.data.model.HubEventItem
+import com.ashapps.convene.data.model.Venue
+import com.ashapps.convene.data.model.VenueDraft
+import com.ashapps.convene.data.service.EventService
+import com.ashapps.convene.data.service.VenueService
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class HubUiState(val venues: List<Venue> = emptyList(), val events: List<HubEventItem> = emptyList(), val query: String = "", val refreshing: Boolean = true)
-@HiltViewModel class HubViewModel @Inject constructor(private val venues: VenueService, private val events: EventService) : ViewModel() {
-    private val _state = MutableStateFlow(HubUiState()); val state = _state.asStateFlow()
-    init { load() }
+data class HubUiState(
+    val venues: List<Venue> = emptyList(),
+    val events: List<HubEventItem> = emptyList(),
+    val query: String = "",
+    val refreshing: Boolean = true,
+    val saving: Boolean = false,
+    val saveError: String? = null,
+)
+
+@HiltViewModel
+class HubViewModel @Inject constructor(
+    private val venues: VenueService,
+    private val events: EventService,
+) : ViewModel() {
+    private val _state = MutableStateFlow(HubUiState())
+    val state = _state.asStateFlow()
+
+    init {
+        load()
+    }
+
     fun search(query: String) = _state.update { it.copy(query = query) }
+
     fun load() = viewModelScope.launch {
-        _state.update { it.copy(refreshing = true) }
-        _state.update { it.copy(venues = venues.fetchVenues(), events = events.fetchEvents(), refreshing = false) }
+        _state.update { it.copy(refreshing = true, saveError = null) }
+        try {
+            _state.update {
+                it.copy(
+                    venues = venues.fetchVenues(),
+                    events = events.fetchEvents(),
+                    refreshing = false,
+                )
+            }
+        } catch (error: ApiException) {
+            _state.update { it.copy(refreshing = false, saveError = error.failure.userMessage) }
+        } catch (_: Exception) {
+            _state.update { it.copy(refreshing = false) }
+        }
+    }
+
+    fun createVenue(draft: VenueDraft, onSuccess: () -> Unit = {}) = viewModelScope.launch {
+        _state.update { it.copy(saving = true, saveError = null) }
+        try {
+            venues.createVenue(draft)
+            load()
+            onSuccess()
+        } catch (error: ApiException) {
+            _state.update { it.copy(saveError = error.failure.userMessage) }
+        } catch (_: Exception) {
+            _state.update { it.copy(saveError = "Couldn’t create venue. Try again.") }
+        } finally {
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    fun updateVenue(id: UUID, draft: VenueDraft, onSuccess: () -> Unit = {}) = viewModelScope.launch {
+        _state.update { it.copy(saving = true, saveError = null) }
+        try {
+            venues.updateVenue(id, draft)
+            load()
+            onSuccess()
+        } catch (error: ApiException) {
+            _state.update { it.copy(saveError = error.failure.userMessage) }
+        } catch (_: Exception) {
+            _state.update { it.copy(saveError = "Couldn’t update venue. Try again.") }
+        } finally {
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    /** Load event detail (includes speakers/logistics) into hub state. */
+    fun refreshEvent(id: UUID) = viewModelScope.launch {
+        try {
+            val item = events.fetchEvent(id)
+            _state.update { state ->
+                val without = state.events.filterNot { it.event.id == id }
+                state.copy(events = without + item)
+            }
+        } catch (_: Exception) {
+            // Keep list snapshot; detail can still render without speakers.
+        }
     }
 }

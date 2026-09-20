@@ -3,12 +3,15 @@
 package com.ashapps.convene.ui.status
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,10 +49,6 @@ import com.ashapps.convene.data.model.StatusUpdateEntry
 import com.ashapps.convene.ui.components.ChoiceChips
 import com.ashapps.convene.ui.components.ConveneCreateFab
 import com.ashapps.convene.ui.components.ConveneDetailScaffold
-import com.ashapps.convene.ui.components.DetailHeroCard
-import com.ashapps.convene.ui.components.DetailHeroHeader
-import com.ashapps.convene.ui.components.DetailMetricRow
-import com.ashapps.convene.ui.components.DetailMetricTile
 import com.ashapps.convene.ui.components.DetailSectionLabel
 import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.EnumFilterChips
@@ -72,52 +71,38 @@ fun StatusTimelineEditorScreen(
     LaunchedEffect(type, id) { viewModel.load(type, id) }
 
     val visible = state.entries.filter { categoryFilter == null || it.category == categoryFilter }
-    val blocked = state.entries.count { it.category == StatusCategory.BLOCKED }
-    val warnings = state.entries.count { it.category == StatusCategory.WARNING }
-    val latestTone = when {
-        blocked > 0 -> StatusTone.Critical
-        warnings > 0 -> StatusTone.Attention
-        state.entries.any { it.category == StatusCategory.COMPLETED } -> StatusTone.Positive
-        else -> StatusTone.Info
-    }
 
     ConveneDetailScaffold(
         title = "Ops › Status",
         onBack = onBack,
         subtitle = type.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase),
         floatingActionButton = {
-            ConveneCreateFab(
-                onClick = { showAdd = true },
-                contentDescription = "Add status",
-                icon = Icons.Default.Add,
-            )
+            if (state.canWrite) {
+                ConveneCreateFab(
+                    onClick = { showAdd = true },
+                    contentDescription = "Add status",
+                    icon = Icons.Default.Add,
+                )
+            }
         },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(ConveneSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
+            contentPadding = PaddingValues(
+                start = ConveneSpacing.lg,
+                end = ConveneSpacing.lg,
+                top = ConveneSpacing.md,
+                bottom = 88.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
         ) {
-            item {
-                DetailHeroCard {
-                    DetailHeroHeader(
-                        title = "Status updates",
-                        overline = "Timeline",
-                        status = if (blocked > 0) "Blocked" else "${state.entries.size} updates",
-                        statusTone = latestTone,
-                    )
+            state.errorMessage?.let { message ->
+                item {
                     Text(
-                        "Notes and progress for this target.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                }
-            }
-            item {
-                DetailMetricRow {
-                    DetailMetricTile("Updates", state.entries.size.toString(), StatusTone.Info)
-                    DetailMetricTile("Warnings", warnings.toString(), StatusTone.Attention)
-                    DetailMetricTile("Blocked", blocked.toString(), StatusTone.Critical)
                 }
             }
             item {
@@ -134,7 +119,7 @@ fun StatusTimelineEditorScreen(
                     entry = entry,
                     isLatest = index == 0,
                     showConnector = index != visible.lastIndex,
-                    onDelete = if (entry.source == StatusSource.MANUAL) {
+                    onDelete = if (state.canWrite && entry.source == StatusSource.MANUAL) {
                         { viewModel.delete(entry) }
                     } else {
                         null
@@ -142,12 +127,20 @@ fun StatusTimelineEditorScreen(
                 )
             }
             if (visible.isEmpty() && !state.loading) {
-                item { EmptyState("No status updates yet. Tap + to post one.") }
+                item {
+                    EmptyState(
+                        if (state.canWrite) {
+                            "No status updates yet. Tap + to post one."
+                        } else {
+                            "No status updates yet."
+                        },
+                    )
+                }
             }
         }
     }
 
-    if (showAdd) {
+    if (showAdd && state.canWrite) {
         ModalBottomSheet(onDismissRequest = { showAdd = false }) {
             var message by remember { mutableStateOf("") }
             var category by remember { mutableStateOf(StatusCategory.INFO) }
@@ -190,62 +183,83 @@ private fun StatusTimelineCard(
     onDelete: (() -> Unit)?,
 ) {
     val tone = entry.category.tone()
-    Row(Modifier.fillMaxWidth()) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxHeight(),
+        ) {
             Box(
                 Modifier
-                    .size(14.dp)
+                    .padding(top = 12.dp)
+                    .size(10.dp)
                     .clip(CircleShape)
                     .background(
                         if (isLatest) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.secondaryContainer,
+                        else MaterialTheme.colorScheme.outlineVariant,
                     ),
             )
             if (showConnector) {
                 Box(
                     Modifier
+                        .padding(top = 4.dp)
                         .width(2.dp)
-                        .height(72.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
+                        .weight(1f)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 )
             }
         }
         Spacer(Modifier.width(ConveneSpacing.md))
         Surface(
-            modifier = Modifier
-                .weight(1f)
-                .padding(bottom = ConveneSpacing.sm),
-            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.weight(1f),
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
-                Modifier.padding(ConveneSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
+                Modifier.padding(horizontal = ConveneSpacing.md, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TonalStatusChip(entry.category.name.lowercase().replaceFirstChar(Char::uppercase), tone)
+                    TonalStatusChip(
+                        entry.category.name.lowercase().replaceFirstChar(Char::uppercase),
+                        tone,
+                    )
                     Text(
                         formatDayTime(entry.createdAt),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(entry.message, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    buildString {
-                        append(entry.authorName ?: "Convene")
-                        if (entry.source == StatusSource.AI_GENERATED) append(" · AI")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                onDelete?.let {
-                    TextButton(onClick = it) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                Text(entry.message, style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        buildString {
+                            append(entry.authorName ?: "Convene")
+                            if (entry.source == StatusSource.AI_GENERATED) append(" · AI")
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    onDelete?.let { delete ->
+                        Text(
+                            "Delete",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .clickable(onClick = delete)
+                                .padding(vertical = 2.dp),
+                        )
                     }
                 }
             }
@@ -256,6 +270,8 @@ private fun StatusTimelineCard(
 private fun StatusCategory.tone(): StatusTone = when (this) {
     StatusCategory.INFO -> StatusTone.Info
     StatusCategory.WARNING -> StatusTone.Attention
-    StatusCategory.BLOCKED -> StatusTone.Critical
-    StatusCategory.COMPLETED -> StatusTone.Positive
+    StatusCategory.BLOCKER -> StatusTone.Critical
+    StatusCategory.FINANCE -> StatusTone.Attention
+    StatusCategory.ACCOMMODATION -> StatusTone.Info
+    StatusCategory.TRANSPORT -> StatusTone.Info
 }

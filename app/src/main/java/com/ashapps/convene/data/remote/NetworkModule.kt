@@ -1,0 +1,112 @@
+package com.ashapps.convene.data.remote
+
+import com.ashapps.convene.BuildConfig
+import com.ashapps.convene.di.ApiBaseUrl
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+
+@Module
+@InstallIn(SingletonComponent::class)
+object NetworkModule {
+
+    @Provides
+    @Singleton
+    @ApiBaseUrl
+    fun provideApiBaseUrl(): String = BuildConfig.API_BASE_URL
+
+    @Provides
+    @Singleton
+    fun provideJson(): Json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        explicitNulls = false
+    }
+
+    @Provides
+    @Singleton
+    fun provideCookieJar(persist: PrefsCookiePersist): SessionCookieJar =
+        SessionCookieJar(allowSecureOverHttp = true, persist = persist)
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(cookieJar: SessionCookieJar): OkHttpClient {
+        val logging = HttpLoggingInterceptor().apply {
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BASIC
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
+        }
+        return OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val request = chain.request().newBuilder()
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .build()
+                chain.proceed(request)
+            }
+            .addInterceptor(logging)
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideRetrofit(
+        client: OkHttpClient,
+        json: Json,
+        @ApiBaseUrl baseUrl: String,
+    ): Retrofit {
+        val normalized = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+        return Retrofit.Builder()
+            .baseUrl(normalized)
+            .client(client)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create(AuthApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideVenueApi(retrofit: Retrofit): VenueApi = retrofit.create(VenueApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideStaffAllotmentApi(retrofit: Retrofit): StaffAllotmentApi =
+        retrofit.create(StaffAllotmentApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideStatusUpdateApi(retrofit: Retrofit): StatusUpdateApi =
+        retrofit.create(StatusUpdateApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideTransportApi(retrofit: Retrofit): TransportApi =
+        retrofit.create(TransportApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideAccommodationApi(retrofit: Retrofit): AccommodationApi =
+        retrofit.create(AccommodationApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideEventApi(retrofit: Retrofit): EventApi =
+        retrofit.create(EventApi::class.java)
+}

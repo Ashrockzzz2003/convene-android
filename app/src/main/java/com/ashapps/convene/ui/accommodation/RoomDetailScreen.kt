@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.data.model.AccommodationRoom
 import com.ashapps.convene.data.model.AccommodationRoomDraft
 import com.ashapps.convene.data.model.RoomAllotment
@@ -54,6 +56,7 @@ fun RoomDetailScreen(
     onNotify: () -> Unit = {},
     viewModel: StayViewModel = hiltViewModel(),
 ) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var showAssign by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
     val available = room.availableBeds > 0
@@ -62,6 +65,11 @@ fun RoomDetailScreen(
             contentPadding = PaddingValues(ConveneSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
         ) {
+            state.errorMessage?.let { message ->
+                item {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                }
+            }
             item {
                 DetailHeroCard {
                     DetailHeroHeader(
@@ -122,8 +130,8 @@ fun RoomDetailScreen(
     }
     if (showAssign) {
         ModalBottomSheet(onDismissRequest = { showAssign = false }) {
-            AssignGuestSheet { guest, notes ->
-                viewModel.assignGuest(poolId, room.id, guest, notes)
+            AssignGuestSheet { draft ->
+                viewModel.assignGuest(poolId, room.id, draft)
                 showAssign = false
             }
         }
@@ -139,6 +147,20 @@ fun RoomDetailScreen(
                 showEdit = false
             }
         }
+    }
+    state.provisionalPassword?.let { password ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissProvisionalPassword,
+            title = { Text("Guest account created") },
+            text = {
+                Text(
+                    "Share this one-time password with the guest — it won’t be shown again.\n\n$password",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissProvisionalPassword) { Text("Got it") }
+            },
+        )
     }
 }
 
@@ -174,6 +196,13 @@ private fun GuestCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    if (allotment.checkInAt != null && allotment.checkOutAt != null) {
+                        Text(
+                            "${formatDayTime(allotment.checkInAt)} → ${formatDayTime(allotment.checkOutAt)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             allotment.notes?.takeIf { it.isNotBlank() }?.let { note ->

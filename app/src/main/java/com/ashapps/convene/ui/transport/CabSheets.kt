@@ -38,6 +38,7 @@ fun CreateCabTaskSheet(
     onCreateAndAllot: ((CabRequestDraft, TransportFleetAssignment) -> Unit)? = null,
 ) {
     var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var pickup by remember { mutableStateOf(PickupLocation.AIRPORT) }
     var allotNow by remember { mutableStateOf(onCreateAndAllot != null) }
@@ -48,6 +49,13 @@ fun CreateCabTaskSheet(
     FormSheetColumn {
         Text("Create Cab Task", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Guest name") })
+        OutlinedTextField(
+            email,
+            { email = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("Guest email") },
+            singleLine = true,
+        )
         OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Notes") })
         Text("Pickup", style = MaterialTheme.typography.labelLarge)
         ChoiceChips(
@@ -68,8 +76,15 @@ fun CreateCabTaskSheet(
             OutlinedTextField(contact, { contact = it }, Modifier.fillMaxWidth(), label = { Text("Driver contact") })
             OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), label = { Text("Car model") })
         }
-        val draft = CabRequestDraft(name.trim(), pickup, System.currentTimeMillis() + 3_600_000, notes)
-        val canCreate = name.isNotBlank() && (!allotNow || (reg.isNotBlank() && driver.isNotBlank()))
+        val draft = CabRequestDraft(
+            guestName = name.trim(),
+            guestEmail = email.trim(),
+            pickupLocation = pickup,
+            expectedAt = System.currentTimeMillis() + 3_600_000,
+            notes = notes,
+        )
+        val emailOk = email.trim().contains('@')
+        val canCreate = name.isNotBlank() && emailOk && (!allotNow || (reg.isNotBlank() && driver.isNotBlank()))
         Button(
             {
                 if (allotNow && onCreateAndAllot != null) {
@@ -94,13 +109,18 @@ fun CreateCabTaskSheet(
 }
 
 @Composable
-fun AssignCabSheet(onAssign: (TransportFleetAssignment) -> Unit) {
-    var reg by remember { mutableStateOf("") }
-    var driver by remember { mutableStateOf("") }
-    var contact by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf("Innova") }
+fun AssignCabSheet(
+    onAssign: (TransportFleetAssignment) -> Unit,
+    initial: TransportFleetAssignment? = null,
+    title: String = "Assign Cab",
+    confirmLabel: String = "Assign",
+) {
+    var reg by remember(initial) { mutableStateOf(initial?.registrationNumber.orEmpty()) }
+    var driver by remember(initial) { mutableStateOf(initial?.driverName.orEmpty()) }
+    var contact by remember(initial) { mutableStateOf(initial?.driverContact.orEmpty()) }
+    var model by remember(initial) { mutableStateOf(initial?.carModel ?: "Innova") }
     FormSheetColumn {
-        Text("Assign Cab", style = MaterialTheme.typography.headlineSmall)
+        Text(title, style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(reg, { reg = it }, Modifier.fillMaxWidth(), label = { Text("Registration") })
         OutlinedTextField(driver, { driver = it }, Modifier.fillMaxWidth(), label = { Text("Driver") })
         OutlinedTextField(contact, { contact = it }, Modifier.fillMaxWidth(), label = { Text("Driver contact") })
@@ -118,7 +138,7 @@ fun AssignCabSheet(onAssign: (TransportFleetAssignment) -> Unit) {
             },
             enabled = reg.isNotBlank() && driver.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Assign") }
+        ) { Text(confirmLabel) }
         Spacer(Modifier.height(20.dp))
     }
 }

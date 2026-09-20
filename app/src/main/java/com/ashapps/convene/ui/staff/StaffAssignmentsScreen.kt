@@ -75,14 +75,16 @@ fun StaffAssignmentsScreen(
         onBack = onBack,
         subtitle = type.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase),
         floatingActionButton = {
-            ConveneCreateFab(
-                onClick = {
-                    editing = null
-                    showEditor = true
-                },
-                contentDescription = "Add assignment",
-                icon = Icons.Default.Add,
-            )
+            if (state.canWrite) {
+                ConveneCreateFab(
+                    onClick = {
+                        editing = null
+                        showEditor = true
+                    },
+                    contentDescription = "Add assignment",
+                    icon = Icons.Default.Add,
+                )
+            }
         },
     ) { padding ->
         LazyColumn(
@@ -90,6 +92,15 @@ fun StaffAssignmentsScreen(
             contentPadding = PaddingValues(ConveneSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
         ) {
+            state.errorMessage?.let { message ->
+                item {
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
             item {
                 DetailHeroCard {
                     DetailHeroHeader(
@@ -126,21 +137,30 @@ fun StaffAssignmentsScreen(
                 val name = member?.name ?: "Unknown staff"
                 AssignmentCard(
                     name = name,
-                    email = member?.email,
+                    email = member?.email?.takeIf { it.isNotBlank() },
                     role = assignment.role,
+                    notes = assignment.notes,
                     status = assignment.status,
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.clickable(enabled = state.canWrite) {
                         editing = assignment
                         showEditor = true
                     },
                 )
             }
             if (visible.isEmpty() && !state.loading) {
-                item { EmptyState("No staff assigned yet. Tap + to add someone.") }
+                item {
+                    EmptyState(
+                        if (state.canWrite) {
+                            "No staff assigned yet. Tap + to add someone."
+                        } else {
+                            "No staff assigned yet."
+                        },
+                    )
+                }
             }
         }
     }
-    if (showEditor) {
+    if (showEditor && state.canWrite) {
         ModalBottomSheet(onDismissRequest = { showEditor = false }) {
             StaffAssignmentEditorSheet(
                 target = target,
@@ -167,6 +187,7 @@ private fun AssignmentCard(
     name: String,
     email: String?,
     role: String,
+    notes: String?,
     status: WorkStatus,
     modifier: Modifier = Modifier,
 ) {
@@ -186,6 +207,9 @@ private fun AssignmentCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 Text(role, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                notes?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 email?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

@@ -49,6 +49,29 @@ class OperationsServicesTest {
         val newTask = service.fetchTransportTasks().first { it.status == TransportRequestStatus.NEW }
         service.assignFleet(newTask.id, TransportFleetAssignment("TN 01 AA 0001", "Driver", "9000000000", "Sedan"))
         assertEquals(TransportRequestStatus.ALLOTTED, service.fetchTransportTask(newTask.id).status)
+
+        service.assignFleet(
+            newTask.id,
+            TransportFleetAssignment("TN 01 AA 0002", "Driver 2", "9000000001", "Innova"),
+        )
+        assertEquals("TN 01 AA 0002", service.fetchTransportTask(newTask.id).fleet?.registrationNumber)
+
+        service.clearAllotment(newTask.id)
+        assertEquals(TransportRequestStatus.NEW, service.fetchTransportTask(newTask.id).status)
+        assertNull(service.fetchTransportTask(newTask.id).fleet)
+
+        service.assignFleet(newTask.id, TransportFleetAssignment("TN 01 AA 0001", "Driver", "9000000000", "Sedan"))
+        service.cancelRequest(newTask.id, "Guest delayed")
+        assertEquals(TransportRequestStatus.CANCELLED, service.fetchTransportTask(newTask.id).status)
+
+        service.reopenAsNew(newTask.id)
+        assertEquals(TransportRequestStatus.NEW, service.fetchTransportTask(newTask.id).status)
+
+        service.assignFleet(newTask.id, TransportFleetAssignment("TN 01 AA 0001", "Driver", "9000000000", "Sedan"))
+        service.cancelRequest(newTask.id, "Again")
+        service.reopenAsAllotted(newTask.id)
+        assertEquals(TransportRequestStatus.ALLOTTED, service.fetchTransportTask(newTask.id).status)
+
         service.completeRequest(newTask.id)
         assertEquals(TransportRequestStatus.DONE, service.fetchTransportTask(newTask.id).status)
     }

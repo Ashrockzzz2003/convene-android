@@ -17,11 +17,15 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.HorizontalUncontainedCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -33,6 +37,7 @@ import com.ashapps.convene.ui.components.SearchField
 import com.ashapps.convene.ui.components.SectionHeader
 import com.ashapps.convene.ui.components.carouselPeekEffect
 import com.ashapps.convene.ui.theme.ConveneSpacing
+import com.ashapps.convene.ui.venue.VenueFormSheet
 import java.util.UUID
 
 @Composable
@@ -43,12 +48,17 @@ fun HubScreen(
     onAllEvents: () -> Unit,
     onVenue: (UUID) -> Unit,
     onEvent: (UUID) -> Unit,
+    canCreateVenue: Boolean = false,
     viewModel: HubViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var showCreate by remember { mutableStateOf(false) }
     val q = state.query
     val venues = state.venues.filter { q.isBlank() || it.name.contains(q, true) }
-    val events = state.events.filter { q.isBlank() || it.event.name.contains(q, true) || it.venueName.contains(q, true) }
+    val events = state.events.filter {
+        q.isBlank() || it.event.name.contains(q, true) || it.venueName.contains(q, true)
+    }
+    val venueCarouselCount = venues.size + if (canCreateVenue) 1 else 0
     ConveneRootScaffold(
         title = "Hub",
         subtitle = "Venues & events",
@@ -58,12 +68,15 @@ fun HubScreen(
         },
     ) { padding ->
         ConvenePullRefresh(state.refreshing, viewModel::load, Modifier.fillMaxSize().padding(padding)) {
-            LazyColumn(contentPadding = PaddingValues(ConveneSpacing.lg), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(ConveneSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 item { SearchField(q, viewModel::search, "Search venues and events") }
                 item { SectionHeader("Venues", venues.size, onAllVenues) }
-                if (venues.isNotEmpty()) {
+                if (venueCarouselCount > 0) {
                     item {
-                        val venueState = rememberCarouselState { venues.size }
+                        val venueState = rememberCarouselState { venueCarouselCount }
                         HorizontalUncontainedCarousel(
                             state = venueState,
                             itemWidth = 208.dp,
@@ -73,13 +86,22 @@ fun HubScreen(
                             itemSpacing = 16.dp,
                             flingBehavior = CarouselDefaults.singleAdvanceFlingBehavior(venueState),
                         ) { index ->
-                            val venue = venues[index]
-                            VenueCard(
-                                venue = venue,
-                                modifier = carouselPeekEffect()
-                                    .fillMaxHeight()
-                                    .clickable { onVenue(venue.id) },
-                            )
+                            val isCreateSlot = canCreateVenue && index == venueCarouselCount - 1
+                            if (isCreateSlot) {
+                                NewVenueCard(
+                                    modifier = carouselPeekEffect(blur = false)
+                                        .fillMaxHeight()
+                                        .clickable { showCreate = true },
+                                )
+                            } else {
+                                val venue = venues[index]
+                                VenueCard(
+                                    venue = venue,
+                                    modifier = carouselPeekEffect()
+                                        .fillMaxHeight()
+                                        .clickable { onVenue(venue.id) },
+                                )
+                            }
                         }
                     }
                 }
@@ -92,7 +114,7 @@ fun HubScreen(
                             itemWidth = 260.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(148.dp),
+                                .height(156.dp),
                             itemSpacing = 16.dp,
                             flingBehavior = CarouselDefaults.singleAdvanceFlingBehavior(eventState),
                         ) { index ->
@@ -106,8 +128,21 @@ fun HubScreen(
                         }
                     }
                 }
-                if (venues.isEmpty() && events.isEmpty()) item { EmptyState("No venues or events match your search.") }
+                if (venues.isEmpty() && events.isEmpty() && !canCreateVenue) {
+                    item { EmptyState("No venues or events match your search.") }
+                }
             }
+        }
+    }
+    if (showCreate) {
+        ModalBottomSheet(onDismissRequest = { showCreate = false }) {
+            VenueFormSheet(
+                isSaving = state.saving,
+                errorMessage = state.saveError,
+                onSave = { draft ->
+                    viewModel.createVenue(draft) { showCreate = false }
+                },
+            )
         }
     }
 }
