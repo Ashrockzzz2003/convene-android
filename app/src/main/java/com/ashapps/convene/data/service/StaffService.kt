@@ -8,7 +8,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 interface StaffService {
-    suspend fun listMembers(query: String? = null, category: StaffCategory? = null): List<StaffMember>
+    suspend fun listMembers(
+        query: String? = null,
+        category: StaffCategory? = null,
+        orgId: String? = null,
+    ): List<StaffMember>
     suspend fun saveMember(member: StaffMember)
     suspend fun deleteMember(id: UUID)
     suspend fun assignments(target: StatusTarget): List<StaffAssignment>
@@ -40,7 +44,7 @@ class MockStaffService @Inject constructor() : StaffService {
         ),
     )
 
-    override suspend fun listMembers(query: String?, category: StaffCategory?) = lock.withLock {
+    override suspend fun listMembers(query: String?, category: StaffCategory?, orgId: String?) = lock.withLock {
         DebugMockLatency.maybeDelay(180)
         val q = query.orEmpty().trim()
         members.filter { category == null || it.category == category }

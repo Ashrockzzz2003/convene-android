@@ -10,7 +10,7 @@
 
 ## Kickoff (paste into a new Android-scoped Agent chat)
 
-> Read `.agents/handoffs/status-update-api.md`. Integrate status updates against `/api/v1/statusupdate`. List/create by `target_type`+`target_id` for venue, transport_request, accommodation_pool, accommodation_room, and event. Create MANUAL notes; patch/delete only MANUAL rows. Treat `AI_GENERATED` as read-only. Gate write with `status.write` on the entity’s org. Do not implement AI generation or nested `/:entity/:id/status-updates`.
+> Read `.agents/handoffs/status-update-api.md`. Integrate status updates against `/api/v1/statusupdate`. List/create by `target_type`+`target_id` for venue, transport_request, accommodation_pool, accommodation_room, event, and poster (lineage id). Create MANUAL notes; patch/delete only MANUAL rows. Treat `AI_GENERATED` as read-only. Gate write with `status.write` on the entity’s org. Do not implement AI generation or nested `/:entity/:id/status-updates`.
 
 ---
 
@@ -34,6 +34,7 @@
 | `accommodation_pool` | accommodation | `0198c2d1-0000-7000-8000-000000000003` |
 | `accommodation_room` | accommodation | same |
 | `event` | hall | `0198c2d1-0000-7000-8000-000000000001` |
+| `poster` | pr | `0198c2d1-0000-7000-8000-000000000004` — `target_id` = **lineage id** |
 
 Create rejects unknown `target_type`. Entity must exist for the chosen type.
 
@@ -46,6 +47,7 @@ Android enum mapping:
 | `TRANSPORT` | `transport_request` |
 | `ACCOMMODATION_POOL` | `accommodation_pool` |
 | `ACCOMMODATION_ROOM` | `accommodation_room` |
+| `POSTER` | `poster` |
 
 ---
 
@@ -136,5 +138,5 @@ Related: [venue-api.md](venue-api.md), [event-api.md](event-api.md), [accommodat
 
 - AI generation pipeline
 - Nested `/:entity/:id/status-updates`
-- Finance / poster / procurement targets (not in API whitelist yet)
+- Finance / procurement targets (not in API whitelist yet)
 - iOS

@@ -41,8 +41,8 @@ Dev admin: `admin@gmail.com` / `admin123` (platform admin). For create, seed adm
 - **Staff allotment** = a **task** on a target entity (title + optional description + assignee + status/times).
 - **Many allotments per** `(target_type, target_id)` — same assignee may appear more than once (e.g. two shifts).
 - Assignee is always an **`org_member`**. Client sends **`user_id`**; API stores `org_member_id`.
-- Polymorphic: `target_type` + `target_id`. MVP UI: `target_type = "venue"`; transport desk uses `transport_request`.
-- Optional `venue_id` for Hub filters. When `target_type=venue`, server sets `venue_id` = `target_id`.
+- Polymorphic: `target_type` + `target_id`. Supported: `venue`, `transport_request`, `accommodation_pool`, `accommodation_room`, `event`, **`poster`** (lineage id; org = pr).
+- Optional `venue_id` for Hub filters. When `target_type=venue`, server sets `venue_id` = `target_id`. When `target_type=poster` and venue linked, server may fill `venue_id` from the poster head.
 - **`title` required** on create; non-empty if sent on patch.
 - **`description` optional** (nullable).
 - **POST always inserts** — no upsert-by-target.

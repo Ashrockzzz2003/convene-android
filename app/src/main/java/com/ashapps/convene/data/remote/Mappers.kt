@@ -18,7 +18,10 @@ import com.ashapps.convene.data.model.SelfAccommodationState
 import com.ashapps.convene.data.model.SelfAccommodationStatus
 import com.ashapps.convene.data.model.StaffAllotment
 import com.ashapps.convene.data.model.StaffAssignment
+import com.ashapps.convene.data.model.StaffCategory
+import com.ashapps.convene.data.model.StaffMember
 import com.ashapps.convene.data.model.StatusCategory
+import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.data.model.StatusSeverity
 import com.ashapps.convene.data.model.StatusSource
 import com.ashapps.convene.data.model.StatusTarget
@@ -80,6 +83,54 @@ fun ApiStaffAllotmentDto.toStaffAllotment(userId: String? = null): StaffAllotmen
         status = status.toWorkStatus(),
         userId = userId,
     )
+
+fun ApiStaffUserDto.toStaffMember(): StaffMember =
+    StaffMember(
+        id = UUID.fromString(id),
+        name = name,
+        email = email,
+        phone = phone,
+        category = inferStaffCategory(email),
+        verticals = orgs.mapNotNull { it.orgSlug.toVerticalOrNull() }.toSet(),
+        isGeneralAdmin = isGeneralAdmin,
+    )
+
+/** Client heuristic until the staff API stores category. */
+fun inferStaffCategory(email: String): StaffCategory {
+    val normalized = email.trim().lowercase()
+    return when {
+        normalized.contains("student.") ||
+            normalized.contains("@student") ||
+            normalized.startsWith("student") -> StaffCategory.STUDENT
+        normalized.contains("@vendor") ||
+            normalized.contains("vendor.") -> StaffCategory.OTHER
+        normalized.contains("@amrita") ||
+            normalized.endsWith(".edu") ||
+            normalized.endsWith(".ac.in") -> StaffCategory.COLLEGE_STAFF
+        else -> StaffCategory.OTHER
+    }
+}
+
+fun String.toVerticalOrNull(): Vertical? = when (lowercase()) {
+    "hall" -> Vertical.HALL
+    "pr" -> Vertical.PR
+    "food" -> Vertical.FOOD
+    "sponsor" -> Vertical.SPONSOR
+    "transport" -> Vertical.TRANSPORT
+    "accommodation" -> Vertical.ACCOMMODATION
+    "finance" -> Vertical.FINANCE
+    else -> null
+}
+
+fun Vertical.toOrgSlug(): com.ashapps.convene.access.AccessRules.OrgSlug? = when (this) {
+    Vertical.HALL -> com.ashapps.convene.access.AccessRules.OrgSlug.Hall
+    Vertical.PR -> com.ashapps.convene.access.AccessRules.OrgSlug.Pr
+    Vertical.FOOD -> com.ashapps.convene.access.AccessRules.OrgSlug.Food
+    Vertical.SPONSOR -> com.ashapps.convene.access.AccessRules.OrgSlug.Sponsor
+    Vertical.TRANSPORT -> com.ashapps.convene.access.AccessRules.OrgSlug.Transport
+    Vertical.ACCOMMODATION -> com.ashapps.convene.access.AccessRules.OrgSlug.Accommodation
+    Vertical.FINANCE -> com.ashapps.convene.access.AccessRules.OrgSlug.Finance
+}
 
 fun WorkStatus.toApiValue(): String = when (this) {
     WorkStatus.UPCOMING -> "upcoming"

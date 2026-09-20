@@ -13,6 +13,7 @@ data class StaffMember(
     val phone: String? = null,
     val category: StaffCategory,
     val verticals: Set<Vertical> = emptySet(),
+    val isGeneralAdmin: Boolean = false,
 )
 
 data class StaffAssignment(

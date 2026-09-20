@@ -142,6 +142,9 @@ object AccessRules {
 
     fun User.canStaffWrite(orgId: String?): Boolean = can(Perm.STAFF_WRITE, orgId)
 
+    fun User.canStaffWriteAnywhere(): Boolean =
+        isSuper() || isGeneral() || memberships.any { canStaffWrite(it.orgId) }
+
     fun User.canStatusWrite(orgId: String?): Boolean = can(Perm.STATUS_WRITE, orgId)
 
     fun User.canAllotTransport(orgId: String): Boolean =

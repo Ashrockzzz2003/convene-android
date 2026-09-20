@@ -6,14 +6,14 @@ import com.ashapps.convene.api.ApiHandler
 import com.ashapps.convene.data.model.StaffAllotment
 import com.ashapps.convene.data.model.StaffAllotmentCreate
 import com.ashapps.convene.data.model.StaffAllotmentPatch
-import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
 import com.ashapps.convene.data.remote.CreateStaffAllotmentRequest
 import com.ashapps.convene.data.remote.PatchStaffAllotmentRequest
 import com.ashapps.convene.data.remote.StaffAllotmentApi
+import com.ashapps.convene.data.remote.StaffApi
 import com.ashapps.convene.data.remote.toApiValue
 import com.ashapps.convene.data.remote.toStaffAllotment
-import com.ashapps.convene.di.ConveneSession
+import com.ashapps.convene.data.remote.toStaffMember
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -22,8 +22,8 @@ import javax.inject.Singleton
 @Singleton
 class HttpStaffAllotmentService @Inject constructor(
     private val api: StaffAllotmentApi,
+    private val staffApi: StaffApi,
     private val handler: ApiHandler,
-    private val session: ConveneSession,
 ) : StaffAllotmentService {
 
     /** List responses omit user_id — remember from create/patch. */
@@ -103,18 +103,12 @@ class HttpStaffAllotmentService @Inject constructor(
         }
     }
 
-    override suspend fun assignableMembers(orgId: String): List<StaffMember> {
-        val user = session.currentUser.value
-            ?: throw ApiException(ApiFailure.Unauthorized())
-        return listOf(
-            StaffMember(
-                id = runCatching { UUID.fromString(user.id) }.getOrElse { UUID.randomUUID() },
-                name = user.resolvedDisplayName,
-                email = user.email,
-                category = StaffCategory.COLLEGE_STAFF,
-            ),
-        )
-    }
+    override suspend fun assignableMembers(orgId: String): List<StaffMember> =
+        handler.runCatching {
+            handler.unwrap(staffApi.list(orgId = orgId)).users
+                .map { it.toStaffMember() }
+                .sortedBy { it.name.lowercase() }
+        }
 
     private fun remember(allotmentId: String, orgMemberId: String, userId: String?) {
         if (userId.isNullOrBlank()) return

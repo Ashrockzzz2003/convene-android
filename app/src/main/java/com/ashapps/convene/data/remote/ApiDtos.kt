@@ -520,3 +520,46 @@ data class PatchEventEntryRequest(
     val organization: String? = null,
     @SerialName("gate_note") val gateNote: String? = null,
 )
+
+@Serializable
+data class StaffUserListData(
+    val users: List<ApiStaffUserDto> = emptyList(),
+)
+
+@Serializable
+data class ApiStaffUserDto(
+    val id: String,
+    val name: String,
+    val email: String,
+    val phone: String? = null,
+    val state: String? = null,
+    @SerialName("is_general_admin") val isGeneralAdmin: Boolean = false,
+    val orgs: List<ApiStaffOrgDto> = emptyList(),
+    @SerialName("provisional_password") val provisionalPassword: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ApiStaffOrgDto(
+    @SerialName("org_id") val orgId: String,
+    @SerialName("org_slug") val orgSlug: String,
+    val role: String? = null,
+)
+
+@Serializable
+data class CreateStaffUserRequest(
+    val name: String,
+    val email: String,
+    val phone: String? = null,
+    @SerialName("org_ids") val orgIds: List<String>? = null,
+    @SerialName("is_general_admin") val isGeneralAdmin: Boolean = false,
+)
+
+@Serializable
+data class PatchStaffUserRequest(
+    val name: String? = null,
+    val phone: String? = null,
+    @SerialName("add_org_ids") val addOrgIds: List<String>? = null,
+    @SerialName("remove_org_ids") val removeOrgIds: List<String>? = null,
+)

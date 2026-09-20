@@ -22,9 +22,11 @@ import com.ashapps.convene.data.model.StaffAssignment
 import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
 import com.ashapps.convene.data.model.StatusTarget
+import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.data.model.WorkStatus
 import com.ashapps.convene.ui.components.ChoiceChips
 import com.ashapps.convene.ui.components.FormSheetColumn
+import com.ashapps.convene.ui.components.MultiChoiceChips
 
 @Composable
 fun StaffEditorSheet(
@@ -32,21 +34,97 @@ fun StaffEditorSheet(
     onDismiss: () -> Unit,
     onSave: (StaffMember) -> Unit,
     onDelete: (() -> Unit)? = null,
+    canCreateGeneralAdmin: Boolean = false,
 ) {
     var name by remember(member) { mutableStateOf(member?.name.orEmpty()) }
     var email by remember(member) { mutableStateOf(member?.email.orEmpty()) }
+    var category by remember(member) {
+        mutableStateOf(member?.category ?: StaffCategory.OTHER)
+    }
+    var orgs by remember(member) {
+        mutableStateOf(member?.verticals.orEmpty())
+    }
+    var isGeneralAdmin by remember(member) {
+        mutableStateOf(member?.isGeneralAdmin == true)
+    }
+    val showGeneralAdminOption = canCreateGeneralAdmin || member?.isGeneralAdmin == true
+    val needsOrg = !isGeneralAdmin
+    val canSave = name.isNotBlank() && email.contains('@') && (!needsOrg || orgs.isNotEmpty())
     FormSheetColumn {
         Text(if (member == null) "Add Staff Member" else "Edit Staff Member", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") })
         OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") })
+        if (showGeneralAdminOption && member == null) {
+            Text("Role", style = MaterialTheme.typography.labelLarge)
+            ChoiceChips(
+                options = listOf(false, true),
+                selected = isGeneralAdmin,
+                onSelect = { isGeneralAdmin = it },
+                label = { if (it) "General admin" else "Vertical staff" },
+            )
+            if (isGeneralAdmin) {
+                Text(
+                    "Cross-vertical ops admin. Orgs are optional.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (member?.isGeneralAdmin == true) {
+            Text(
+                "General admin",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text("Type", style = MaterialTheme.typography.labelLarge)
+        ChoiceChips(
+            options = StaffCategory.entries,
+            selected = category,
+            onSelect = { category = it },
+            label = {
+                when (it) {
+                    StaffCategory.COLLEGE_STAFF -> "College staff"
+                    StaffCategory.STUDENT -> "Student"
+                    StaffCategory.OTHER -> "Other"
+                }
+            },
+        )
+        Text(if (needsOrg) "Orgs" else "Orgs (optional)", style = MaterialTheme.typography.labelLarge)
+        MultiChoiceChips(
+            options = Vertical.entries,
+            selected = orgs,
+            onToggle = { org ->
+                orgs = if (org in orgs) orgs - org else orgs + org
+            },
+            label = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+        )
+        if (needsOrg && orgs.isEmpty()) {
+            Text(
+                "Pick at least one org.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Button(
             {
                 onSave(
-                    member?.copy(name = name, email = email)
-                        ?: StaffMember(name = name, email = email, category = StaffCategory.OTHER),
+                    member?.copy(
+                        name = name,
+                        email = email,
+                        category = category,
+                        verticals = orgs,
+                        isGeneralAdmin = member.isGeneralAdmin,
+                    ) ?: StaffMember(
+                        name = name,
+                        email = email,
+                        category = category,
+                        verticals = orgs,
+                        isGeneralAdmin = isGeneralAdmin,
+                    ),
                 )
             },
-            enabled = name.isNotBlank() && email.contains('@'),
+            enabled = canSave,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Save") }
         if (onDelete != null) TextButton(onDelete, Modifier.fillMaxWidth()) { Text("Delete", color = MaterialTheme.colorScheme.error) }

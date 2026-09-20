@@ -109,4 +109,9 @@ object NetworkModule {
     @Singleton
     fun provideEventApi(retrofit: Retrofit): EventApi =
         retrofit.create(EventApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideStaffApi(retrofit: Retrofit): StaffApi =
+        retrofit.create(StaffApi::class.java)
 }

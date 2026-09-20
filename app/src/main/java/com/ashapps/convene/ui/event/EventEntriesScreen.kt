@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.EntryKind
 import com.ashapps.convene.data.model.EventEntry
@@ -47,16 +50,23 @@ import com.ashapps.convene.ui.components.DetailHeroHeader
 import com.ashapps.convene.ui.components.DetailMetricRow
 import com.ashapps.convene.ui.components.DetailMetricTile
 import com.ashapps.convene.ui.components.DetailPrimaryAction
-import com.ashapps.convene.ui.components.DetailSectionLabel
 import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.EnumFilterChips
+import com.ashapps.convene.ui.components.ExpressiveGroupHeader
 import com.ashapps.convene.ui.components.FormSheetColumn
 import com.ashapps.convene.ui.components.InitialsAvatar
 import com.ashapps.convene.ui.components.SearchField
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
+import com.ashapps.convene.ui.components.expressiveGroupShape
+import com.ashapps.convene.ui.components.groupToneForLabel
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import java.util.UUID
+
+private data class EntryOrgGroup(
+    val organization: String?,
+    val entries: List<EventEntry>,
+)
 
 @Composable
 fun EventEntriesScreen(
@@ -70,17 +80,30 @@ fun EventEntriesScreen(
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<EventEntry?>(null) }
-    var filter by remember { mutableStateOf<EntryKind?>(null) }
+    var kindFilter by remember { mutableStateOf<EntryKind?>(null) }
+    var orgFilter by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     val registered = entries.count { it.kind == EntryKind.REGISTERED }
     val walkIn = entries.count { it.kind == EntryKind.AD_HOC }
-    val visible = entries.filter { entry ->
-        (filter == null || entry.kind == filter) &&
-            (search.isBlank() ||
-                entry.attendeeName.contains(search, true) ||
-                (entry.organization?.contains(search, true) == true) ||
-                (entry.email?.contains(search, true) == true))
+
+    val orgOptions = remember(entries) {
+        entries.mapNotNull { it.normalizedOrg() }
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
     }
+    val filtered = remember(entries, kindFilter, search) {
+        entries.filter { entry ->
+            (kindFilter == null || entry.kind == kindFilter) &&
+                (search.isBlank() ||
+                    entry.attendeeName.contains(search, true) ||
+                    (entry.organization?.contains(search, true) == true) ||
+                    (entry.email?.contains(search, true) == true))
+        }
+    }
+    val groups = remember(filtered, orgFilter) {
+        groupEntriesByOrg(filtered, orgFilter)
+    }
+    val visibleCount = remember(groups) { groups.sumOf { it.entries.size } }
 
     ConveneDetailScaffold(
         title = "Event › Entries",
@@ -97,7 +120,7 @@ fun EventEntriesScreen(
         LazyColumn(
             Modifier.padding(padding),
             contentPadding = PaddingValues(ConveneSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
         ) {
             item {
                 DetailHeroCard {
@@ -108,7 +131,7 @@ fun EventEntriesScreen(
                         statusTone = if (entries.isEmpty()) StatusTone.Neutral else StatusTone.Positive,
                     )
                     Text(
-                        "Registered guests and walk-ins for this session.",
+                        "Filter by type and org · grouped by organization.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -125,8 +148,8 @@ fun EventEntriesScreen(
             item {
                 EnumFilterChips(
                     options = EntryKind.entries,
-                    selected = filter,
-                    onSelect = { filter = it },
+                    selected = kindFilter,
+                    onSelect = { kindFilter = it },
                     label = {
                         when (it) {
                             EntryKind.REGISTERED -> "Registered ($registered)"
@@ -134,18 +157,41 @@ fun EventEntriesScreen(
                         }
                     },
                     includeAll = true,
-                    allLabel = "All (${entries.size})",
+                    allLabel = "All types (${entries.size})",
                 )
             }
-            item { DetailSectionLabel("Checked in · ${visible.size}") }
-            items(visible, key = { it.id }) { entry ->
-                EntryCard(
-                    entry = entry,
-                    onEdit = { editing = entry },
-                    onRemove = { onRemove(entry.id) },
-                )
+            if (orgOptions.isNotEmpty()) {
+                item {
+                    EnumFilterChips(
+                        options = orgOptions,
+                        selected = orgFilter,
+                        onSelect = { orgFilter = it },
+                        label = { it },
+                        allLabel = "All orgs",
+                    )
+                }
             }
-            if (visible.isEmpty()) {
+            groups.forEach { group ->
+                stickyHeader(key = "header-${group.organization ?: "none"}") {
+                    ExpressiveGroupHeader(
+                        title = group.organization ?: "No organization",
+                        count = group.entries.size,
+                        tone = groupToneForLabel(group.organization),
+                    )
+                }
+                itemsIndexed(
+                    items = group.entries,
+                    key = { _, entry -> "${group.organization ?: "none"}-${entry.id}" },
+                ) { index, entry ->
+                    EntryCard(
+                        entry = entry,
+                        shape = expressiveGroupShape(index, group.entries.size),
+                        onEdit = { editing = entry },
+                        onRemove = { onRemove(entry.id) },
+                    )
+                }
+            }
+            if (visibleCount == 0) {
                 item {
                     EmptyState(
                         if (entries.isEmpty()) "No guests checked in yet. Tap + to start."
@@ -196,6 +242,7 @@ fun EventEntriesScreen(
 @Composable
 private fun EntryCard(
     entry: EventEntry,
+    shape: Shape,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -207,10 +254,12 @@ private fun EntryCard(
         EntryKind.REGISTERED -> StatusTone.Positive
         EntryKind.AD_HOC -> StatusTone.Attention
     }
-    Surface(
+    val org = entry.normalizedOrg()
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
             Modifier.padding(ConveneSpacing.lg),
@@ -224,15 +273,16 @@ private fun EntryCard(
                 InitialsAvatar(entry.attendeeName)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(entry.attendeeName, style = MaterialTheme.typography.titleMedium)
-                    entry.organization?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                    }
                     entry.email?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 TonalStatusChip(kindLabel, tone)
             }
+            TonalStatusChip(
+                text = org ?: "No organization",
+                tone = groupToneForLabel(org),
+            )
             entry.gateNote?.takeIf { it.isNotBlank() }?.let { note ->
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -279,18 +329,27 @@ private fun AddEntrySheet(
             var selected by remember { mutableStateOf(setOf<UUID>()) }
             var note by remember { mutableStateOf("") }
             val available = roster.filterNot { it.id in enteredIds }
+            val rosterGroups = remember(available) { groupRosterByOrg(available) }
             if (available.isEmpty()) {
                 EmptyState("Everyone on the roster is already checked in.")
             } else {
-                available.forEach { attendee ->
-                    val checked = attendee.id in selected
-                    RosterPickRow(
-                        attendee = attendee,
-                        checked = checked,
-                        onToggle = {
-                            selected = if (checked) selected - attendee.id else selected + attendee.id
-                        },
+                rosterGroups.forEach { (org, attendees) ->
+                    Text(
+                        org ?: "No organization",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = ConveneSpacing.sm),
                     )
+                    attendees.forEach { attendee ->
+                        val checked = attendee.id in selected
+                        RosterPickRow(
+                            attendee = attendee,
+                            checked = checked,
+                            onToggle = {
+                                selected = if (checked) selected - attendee.id else selected + attendee.id
+                            },
+                        )
+                    }
                 }
                 OutlinedTextField(
                     note,
@@ -373,4 +432,45 @@ private fun EventEntrySheet(
         ) { Text(submitLabel) }
         Spacer(Modifier.height(8.dp))
     }
+}
+
+private fun EventEntry.normalizedOrg(): String? =
+    organization?.trim()?.takeIf { it.isNotBlank() }
+
+private fun RegisteredAttendee.normalizedOrg(): String? =
+    organization?.trim()?.takeIf { it.isNotBlank() }
+
+private fun groupEntriesByOrg(
+    entries: List<EventEntry>,
+    orgFilter: String?,
+): List<EntryOrgGroup> {
+    if (orgFilter != null) {
+        val filtered = entries
+            .filter { it.normalizedOrg()?.equals(orgFilter, ignoreCase = true) == true }
+            .sortedBy { it.attendeeName.lowercase() }
+        return if (filtered.isEmpty()) emptyList() else listOf(EntryOrgGroup(orgFilter, filtered))
+    }
+    val keyed = entries.groupBy { it.normalizedOrg() }
+    val named = keyed
+        .filterKeys { it != null }
+        .entries
+        .sortedBy { it.key!!.lowercase() }
+        .map { (org, list) ->
+            EntryOrgGroup(org, list.sortedBy { it.attendeeName.lowercase() })
+        }
+    val unassigned = keyed[null]?.sortedBy { it.attendeeName.lowercase() }.orEmpty()
+    return if (unassigned.isEmpty()) named else named + EntryOrgGroup(null, unassigned)
+}
+
+private fun groupRosterByOrg(
+    attendees: List<RegisteredAttendee>,
+): List<Pair<String?, List<RegisteredAttendee>>> {
+    val keyed = attendees.groupBy { it.normalizedOrg() }
+    val named = keyed
+        .filterKeys { it != null }
+        .entries
+        .sortedBy { it.key!!.lowercase() }
+        .map { it.key to it.value.sortedBy { a -> a.name.lowercase() } }
+    val unassigned = keyed[null]?.sortedBy { it.name.lowercase() }.orEmpty()
+    return if (unassigned.isEmpty()) named else named + (null to unassigned)
 }

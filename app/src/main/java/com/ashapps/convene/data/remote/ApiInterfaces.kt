@@ -244,3 +244,28 @@ interface EventApi {
         @Path("entryId") entryId: String,
     ): Response<ApiEnvelope<DeleteResultData>>
 }
+
+interface StaffApi {
+    @GET("staff")
+    suspend fun list(
+        @Query("org_id") orgId: String? = null,
+        @Query("q") q: String? = null,
+    ): Response<ApiEnvelope<StaffUserListData>>
+
+    @GET("staff/{id}")
+    suspend fun get(@Path("id") id: String): Response<ApiEnvelope<ApiStaffUserDto>>
+
+    @POST("staff")
+    suspend fun create(
+        @Body body: CreateStaffUserRequest,
+    ): Response<ApiEnvelope<ApiStaffUserDto>>
+
+    @PATCH("staff/{id}")
+    suspend fun update(
+        @Path("id") id: String,
+        @Body body: PatchStaffUserRequest,
+    ): Response<ApiEnvelope<ApiStaffUserDto>>
+
+    @retrofit2.http.DELETE("staff/{id}")
+    suspend fun delete(@Path("id") id: String): Response<ApiEnvelope<DeleteResultData>>
+}

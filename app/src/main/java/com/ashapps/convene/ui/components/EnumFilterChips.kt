@@ -60,6 +60,26 @@ fun <T> ChoiceChips(
     }
 }
 
+/** Multi-select chips — tap to toggle membership in [selected]. */
+@Composable
+fun <T> MultiChoiceChips(
+    options: List<T>,
+    selected: Set<T>,
+    onToggle: (T) -> Unit,
+    label: (T) -> String,
+    modifier: Modifier = Modifier,
+) {
+    FilterChipRow(modifier) {
+        options.forEach { option ->
+            FilterChip(
+                selected = option in selected,
+                onClick = { onToggle(option) },
+                label = { Text(label(option)) },
+            )
+        }
+    }
+}
+
 @Composable
 fun FilterChipRow(
     modifier: Modifier = Modifier,

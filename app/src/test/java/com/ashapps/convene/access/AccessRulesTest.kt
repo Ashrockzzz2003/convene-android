@@ -5,6 +5,7 @@ import com.ashapps.convene.access.AccessRules.Perm
 import com.ashapps.convene.access.AccessRules.can
 import com.ashapps.convene.access.AccessRules.canStaffRead
 import com.ashapps.convene.access.AccessRules.canStaffWrite
+import com.ashapps.convene.access.AccessRules.canStaffWriteAnywhere
 import com.ashapps.convene.access.AccessRules.canVenueWrite
 import com.ashapps.convene.access.AccessRules.hasVertical
 import com.ashapps.convene.access.AccessRules.visibleMainTabs
@@ -83,7 +84,9 @@ class AccessRulesTest {
         )
         assertTrue(admin.canStaffWrite(foodOrg))
         assertTrue(admin.canStaffRead(foodOrg))
+        assertTrue(admin.canStaffWriteAnywhere())
         assertTrue(member.canStaffRead(foodOrg))
         assertFalse(member.canStaffWrite(foodOrg))
+        assertFalse(member.canStaffWriteAnywhere())
     }
 }

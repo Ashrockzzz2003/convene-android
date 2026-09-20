@@ -302,19 +302,9 @@ class HttpApiJourneyTest {
         val venueId = "0198c2d1-0000-7000-8000-000000000111"
         val userId = "0198c2d0-0000-7000-8000-000000000042"
         val allotmentId = "0198c2d1-0000-7000-8000-000000000333"
-        val session = ConveneSession(
-            authService = Provider { MockAuthService() },
-            cookieJar = cookieJar,
-        )
-        session.handleSignedIn(
-            com.ashapps.convene.data.model.User(
-                id = userId,
-                email = "admin@gmail.com",
-                isPlatformAdministrator = true,
-            ),
-        )
         val staffApi = retrofit.create(StaffAllotmentApi::class.java)
-        val service = HttpStaffAllotmentService(staffApi, api, session)
+        val directoryApi = retrofit.create(StaffApi::class.java)
+        val service = HttpStaffAllotmentService(staffApi, directoryApi, api)
 
         server.enqueue(
             MockResponse().setBody(
@@ -379,19 +369,28 @@ class HttpApiJourneyTest {
         server.enqueue(MockResponse().setBody("""{"data":{"deleted":true},"error":null}"""))
         service.delete(java.util.UUID.fromString(allotmentId))
         assertEquals("DELETE", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"users":[{"id":"$userId","name":"Meera","email":"meera@amrita.edu",
+                "phone":"+9199","state":"active","orgs":[{"org_id":"$foodOrg","org_slug":"food",
+                "role":"member"}]}]},"error":null}""",
+            ),
+        )
+        val assignees = service.assignableMembers(foodOrg)
+        assertEquals(1, assignees.size)
+        assertEquals("Meera", assignees[0].name)
+        assertTrue(assignees[0].verticals.contains(com.ashapps.convene.data.model.Vertical.FOOD))
+        val assignReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(assignReq.path!!.contains("/staff"))
+        assertTrue(assignReq.path!!.contains("org_id=$foodOrg"))
     }
 
     @Test
     fun staffAllotment_forbidden_mapsApiFailure() = runTest {
-        val session = ConveneSession(
-            authService = Provider { MockAuthService() },
-            cookieJar = cookieJar,
-        )
-        session.handleSignedIn(
-            com.ashapps.convene.data.model.User(email = "a@x.com", isPlatformAdministrator = true),
-        )
         val staffApi = retrofit.create(StaffAllotmentApi::class.java)
-        val service = HttpStaffAllotmentService(staffApi, api, session)
+        val directoryApi = retrofit.create(StaffApi::class.java)
+        val service = HttpStaffAllotmentService(staffApi, directoryApi, api)
         server.enqueue(
             MockResponse()
                 .setResponseCode(403)
@@ -735,6 +734,112 @@ class HttpApiJourneyTest {
         val entryReq = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertTrue(entryReq.path!!.contains("/entry"))
         assertTrue(entryReq.body.readUtf8().contains("AD_HOC"))
+    }
+
+    @Test
+    fun staffDirectory_listCreatePatchDelete() = runTest {
+        val hallOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Hall)
+        val userId = "01a0bf4a-e4ac-71ec-b626-cab179338bfa"
+        val staffApi = retrofit.create(StaffApi::class.java)
+        val service = com.ashapps.convene.data.service.HttpStaffService(staffApi, api)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"users":[{"id":"$userId","name":"E2E Staff","email":"staff@example.com",
+                "phone":"+919999","state":"active","orgs":[{"org_id":"$hallOrg","org_slug":"hall",
+                "role":"member"}]}]},"error":null}""",
+            ),
+        )
+        val listed = service.listMembers(query = "E2E", orgId = hallOrg)
+        assertEquals(1, listed.size)
+        assertEquals("E2E Staff", listed[0].name)
+        assertTrue(listed[0].verticals.contains(com.ashapps.convene.data.model.Vertical.HALL))
+        val listReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(listReq.path!!.contains("/staff"))
+        assertTrue(listReq.path!!.contains("org_id=$hallOrg"))
+        assertTrue(listReq.path!!.contains("q=E2E"))
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(404)
+                .setBody(
+                    """{"data":null,"error":{"type":"ERR_KIND_NOT_EXIST",
+                    "code":"ERR_CODE_RESOURCE_NOT_FOUND",
+                    "description":{"message":"Not found"}}}""",
+                ),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$userId","name":"New Staff","email":"new@example.com",
+                "phone":"+91111","state":"active","orgs":[{"org_id":"$hallOrg","org_slug":"hall",
+                "role":"member"}],"provisional_password":"temp"},"error":null}""",
+            ),
+        )
+        service.saveMember(
+            com.ashapps.convene.data.model.StaffMember(
+                name = "New Staff",
+                email = "new@example.com",
+                phone = "+91111",
+                category = com.ashapps.convene.data.model.StaffCategory.OTHER,
+                verticals = setOf(com.ashapps.convene.data.model.Vertical.HALL),
+            ),
+        )
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+        val createReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", createReq.method)
+        val createBody = createReq.body.readUtf8()
+        assertTrue(createBody.contains("new@example.com"))
+        assertTrue(createBody.contains(hallOrg))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$userId","name":"E2E Staff","email":"staff@example.com",
+                "state":"active","orgs":[]},"error":null}""",
+            ),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$userId","name":"Renamed Staff","email":"staff@example.com",
+                "phone":"+92222","state":"active","orgs":[]},"error":null}""",
+            ),
+        )
+        service.saveMember(
+            com.ashapps.convene.data.model.StaffMember(
+                id = java.util.UUID.fromString(userId),
+                name = "Renamed Staff",
+                email = "staff@example.com",
+                phone = "+92222",
+                category = com.ashapps.convene.data.model.StaffCategory.OTHER,
+            ),
+        )
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+        val patchReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("PATCH", patchReq.method)
+        assertTrue(patchReq.body.readUtf8().contains("Renamed Staff"))
+
+        server.enqueue(MockResponse().setBody("""{"data":{"deleted":true},"error":null}"""))
+        service.deleteMember(java.util.UUID.fromString(userId))
+        assertEquals("DELETE", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+    }
+
+    @Test
+    fun staffDirectory_unauthorized_mapsApiFailure() = runTest {
+        val staffApi = retrofit.create(StaffApi::class.java)
+        val service = com.ashapps.convene.data.service.HttpStaffService(staffApi, api)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(401)
+                .setBody(
+                    """{"data":null,"error":{"type":"ERR_KIND_UNAUTHORIZED",
+                    "code":"ERR_CODE_DEF_INTERNAL","description":{}}}""",
+                ),
+        )
+        try {
+            service.listMembers()
+            error("expected ApiException")
+        } catch (e: ApiException) {
+            assertTrue(e.failure is ApiFailure.Unauthorized)
+        }
     }
 }
 
