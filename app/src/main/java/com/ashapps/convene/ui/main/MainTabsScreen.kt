@@ -30,6 +30,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.ashapps.convene.access.AccessRules
+import com.ashapps.convene.access.AccessRules.OrgSlug
+import com.ashapps.convene.data.remote.OrgCatalog
 import com.ashapps.convene.di.ConveneSession
 import com.ashapps.convene.data.model.NotificationScope
 import com.ashapps.convene.data.model.StatusTargetType
@@ -102,6 +104,9 @@ fun MainTabsScreen(
     }
     val canVenueWrite = remember(user) {
         user?.let { AccessRules.run { it.canVenueWrite() } } == true
+    }
+    val canEventWrite = remember(user) {
+        user?.let { AccessRules.run { it.canEventWrite() } } == true
     }
 
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.Hub) }
@@ -232,6 +237,7 @@ fun MainTabsScreen(
                         onVenue = { hubStack.add(VenueDetail(it.toString())) },
                         onEvent = { hubStack.add(EventDetail(it.toString())) },
                         canCreateVenue = canVenueWrite,
+                        canCreateEvent = canEventWrite,
                         viewModel = hubViewModel,
                     )
                 }
@@ -246,9 +252,14 @@ fun MainTabsScreen(
                     )
                 }
                 entry<AllEvents> {
-                    AllEventsScreen(hubState.events, { hubStack.removeLastOrNull() }) {
-                        hubStack.add(EventDetail(it.toString()))
-                    }
+                    AllEventsScreen(
+                        events = hubState.events,
+                        venues = hubState.venues,
+                        onBack = { hubStack.removeLastOrNull() },
+                        onEvent = { hubStack.add(EventDetail(it.toString())) },
+                        canCreateEvent = canEventWrite,
+                        viewModel = hubViewModel,
+                    )
                 }
                 entry<VenueDetail> { key ->
                     val venue = hubState.venues.firstOrNull { it.id.toString() == key.id }
@@ -277,6 +288,7 @@ fun MainTabsScreen(
                         }
                         EventDetailScreen(
                             item = item,
+                            venues = hubState.venues,
                             entryCount = eventEntries.size,
                             onBack = { hubStack.removeLastOrNull() },
                             onEntries = { hubStack.add(EventEntries(key.id)) },
@@ -292,6 +304,8 @@ fun MainTabsScreen(
                                     ),
                                 )
                             },
+                            canEditEvent = canEventWrite,
+                            viewModel = hubViewModel,
                         )
                     }
                 }
@@ -310,22 +324,28 @@ fun MainTabsScreen(
                 }
                 entry<VenuePosters> { key ->
                     val venueId = UUID.fromString(key.venueId)
+                    val venueName = hubState.venues.firstOrNull { it.id == venueId }?.name
+                        ?: "Venue"
                     LaunchedEffect(venueId) { postersViewModel.load(venueId = venueId) }
                     PosterListScreen(
                         onPoster = { hubStack.add(PosterDetail(it.toString())) },
                         viewModel = postersViewModel,
                         title = "Hub › Posters",
-                        subtitle = "Venue",
+                        subtitle = venueName,
+                        onBack = { hubStack.removeLastOrNull() },
                     )
                 }
                 entry<EventPosters> { key ->
                     val eventId = UUID.fromString(key.eventId)
+                    val eventItem = hubState.events.firstOrNull { it.event.id == eventId }
+                    val eventName = eventItem?.event?.name ?: "Event"
                     LaunchedEffect(eventId) { postersViewModel.load(eventId = eventId) }
                     PosterListScreen(
                         onPoster = { hubStack.add(PosterDetail(it.toString())) },
                         viewModel = postersViewModel,
                         title = "Hub › Posters",
-                        subtitle = "Event",
+                        subtitle = eventName,
+                        onBack = { hubStack.removeLastOrNull() },
                     )
                 }
                 entry<ProposePoster> { key ->
@@ -346,6 +366,7 @@ fun MainTabsScreen(
                                 lockVenueEvent = true,
                             ),
                             venues = posterState.venues,
+                            events = posterState.events,
                             canPickVenue = false,
                             title = "Propose poster",
                             onSave = { draft ->
@@ -411,38 +432,79 @@ fun MainTabsScreen(
                         )
                     }
                 }
-                entry<FinanceHome> { FinanceHomeScreen({ financeStack.add(ProcurementDetail(it.toString())) }, { financeStack.add(BillDetail(it.toString())) }, financeViewModel) }
+                entry<FinanceHome> {
+                    FinanceHomeScreen(
+                        onProcurement = { financeStack.add(ProcurementDetail(it.toString())) },
+                        onBill = { financeStack.add(BillDetail(it.toString())) },
+                        viewModel = financeViewModel,
+                    )
+                }
                 entry<ProcurementDetail> { key ->
-                    financeState.procurements.firstOrNull { it.id.toString() == key.id }?.let { item ->
-                        val linked = financeState.bills.filter { bill -> bill.id in item.linkedBillIds }
+                    val id = UUID.fromString(key.id)
+                    LaunchedEffect(id) { financeViewModel.loadProcurement(id) }
+                    val item = financeState.selectedProcurement?.takeIf { it.id == id }
+                        ?: financeState.procurements.firstOrNull { it.id == id }
+                    if (item != null) {
+                        val linked = item.bills.ifEmpty {
+                            financeState.bills.filter { bill -> bill.procurementId == item.id }
+                        }
                         ProcurementDetailScreen(
                             item = item,
                             linkedBills = linked,
+                            canWrite = financeState.canWrite,
+                            canApprove = financeViewModel.canActOnProcurement(item),
+                            canBillWrite = financeState.canBillWrite,
+                            staff = financeState.staff,
+                            financeStaff = financeViewModel.staffForOrg(OrgCatalog.bySlug[OrgSlug.Finance]),
+                            verticalStaff = financeViewModel.staffForOrg(item.verticalOrgId),
+                            uploading = financeState.uploading,
+                            errorMessage = financeState.errorMessage,
                             onBack = { financeStack.removeLastOrNull() },
-                            onStatus = { financeStack.add(StatusTimeline(StatusTargetType.PROCUREMENT.name, item.id.toString())) },
-                            onNotify = { financeStack.add(NotifyTarget(StatusTargetType.PROCUREMENT.name, item.id.toString())) },
-                            onUpdateStatus = { financeViewModel.updateProcurementStatus(item.id, it) },
+                            onStatus = {
+                                financeStack.add(StatusTimeline(StatusTargetType.PROCUREMENT.name, item.id.toString()))
+                            },
+                            onNotify = {
+                                financeStack.add(NotifyTarget(StatusTargetType.PROCUREMENT.name, item.id.toString()))
+                            },
+                            onSubmit = { financeViewModel.submitProcurement(item.id, it) },
+                            onApprove = { financeViewModel.approveProcurement(item.id) },
+                            onReject = { financeViewModel.rejectProcurement(item.id, it) },
+                            onCancel = { financeViewModel.cancelProcurement(item.id) },
                             onComment = { financeViewModel.addComment(item.id, it) },
-                            onEditComment = { commentId, body -> financeViewModel.editComment(item.id, commentId, body) },
                             onRemoveComment = { financeViewModel.removeComment(item.id, it) },
                             onOpenBill = { financeStack.add(BillDetail(it.toString())) },
+                            onUploadBill = { financeViewModel.uploadBill(it) },
                         )
                     }
                 }
                 entry<BillDetail> { key ->
-                    financeState.bills.firstOrNull { it.id.toString() == key.id }?.let { bill ->
-                        val linkedTitle = bill.procurementId?.let { pid ->
-                            financeState.procurements.firstOrNull { it.id == pid }?.title
+                    val id = UUID.fromString(key.id)
+                    LaunchedEffect(id) { financeViewModel.loadBill(id) }
+                    val bill = financeState.selectedBill?.takeIf { it.id == id }
+                        ?: financeState.bills.firstOrNull { it.id == id }
+                    if (bill != null) {
+                        val parent = bill.procurementId?.let { pid ->
+                            financeState.procurements.firstOrNull { it.id == pid }
                         }
                         BillDetailScreen(
                             item = bill,
-                            procurementTitle = linkedTitle,
-                            procurements = financeState.procurements,
+                            procurementTitle = parent?.title,
+                            canApprove = financeViewModel.canActOnBill(bill),
+                            canBillWrite = financeState.canBillWrite,
+                            financeStaff = financeViewModel.staffForOrg(OrgCatalog.bySlug[OrgSlug.Finance]),
+                            verticalStaff = financeViewModel.staffForOrg(parent?.verticalOrgId),
+                            errorMessage = financeState.errorMessage,
                             onBack = { financeStack.removeLastOrNull() },
-                            onStatus = { financeStack.add(StatusTimeline(StatusTargetType.BILL.name, bill.id.toString())) },
-                            onNotify = { financeStack.add(NotifyTarget(StatusTargetType.BILL.name, bill.id.toString())) },
-                            onCancel = { financeViewModel.cancelBill(bill.id) },
-                            onEdit = { financeViewModel.updateBill(bill.id, it) },
+                            onStatus = {
+                                financeStack.add(StatusTimeline(StatusTargetType.BILL.name, bill.id.toString()))
+                            },
+                            onNotify = {
+                                financeStack.add(NotifyTarget(StatusTargetType.BILL.name, bill.id.toString()))
+                            },
+                            onSubmit = { financeViewModel.submitBill(bill.id, it) },
+                            onApprove = { financeViewModel.approveBill(bill.id) },
+                            onReject = { financeViewModel.rejectBill(bill.id, it) },
+                            onDelete = { financeViewModel.deleteBill(bill.id) },
                             onOpenProcurement = { financeStack.add(ProcurementDetail(it.toString())) },
                         )
                     }

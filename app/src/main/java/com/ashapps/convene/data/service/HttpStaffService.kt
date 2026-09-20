@@ -11,6 +11,7 @@ import com.ashapps.convene.data.remote.CreateStaffUserRequest
 import com.ashapps.convene.data.remote.OrgCatalog
 import com.ashapps.convene.data.remote.PatchStaffUserRequest
 import com.ashapps.convene.data.remote.StaffApi
+import com.ashapps.convene.data.remote.toApiValue
 import com.ashapps.convene.data.remote.toOrgSlug
 import com.ashapps.convene.data.remote.toStaffMember
 import java.util.UUID
@@ -75,6 +76,11 @@ class HttpStaffService @Inject constructor(
                             email = member.email.trim(),
                             phone = phone,
                             orgIds = orgIds.ifEmpty { null },
+                            orgRole = if (member.isGeneralAdmin) {
+                                null
+                            } else {
+                                member.orgRole.toApiValue()
+                            },
                             isGeneralAdmin = member.isGeneralAdmin,
                         ),
                     ),

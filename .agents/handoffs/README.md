@@ -14,7 +14,7 @@ Copy-paste kickoffs for Agent chats scoped to `android/convene`. Backend lives o
 | 8 | [event-api.md](event-api.md) | `/event` | Integrated |
 | 9 | [staff-api.md](staff-api.md) | `/staff` | Integrated (super can create general admin) |
 | 10 | [poster-api.md](poster-api.md) | `/poster` | Integrated — versions, artwork URLs, multi-approver chips, Coil + open-external |
-| 11 | [procurement-api.md](procurement-api.md) | `/procurement` | Ready — finance+vertical stages, nested bills |
+| 11 | [procurement-api.md](procurement-api.md) | `/procurement` | Integrated — HTTP + chips + bill multipart + FileProvider open |
 
 **Not shipped yet:** standalone `/finance` mount (procurement covers bills).
 

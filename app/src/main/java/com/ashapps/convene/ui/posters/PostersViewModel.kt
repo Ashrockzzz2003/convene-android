@@ -34,6 +34,7 @@ data class PosterUiState(
     val selected: Poster? = null,
     val versions: List<Poster> = emptyList(),
     val venues: List<com.ashapps.convene.data.model.Venue> = emptyList(),
+    val events: List<com.ashapps.convene.data.model.HubEventItem> = emptyList(),
     val loading: Boolean = true,
     val saving: Boolean = false,
     val uploading: Boolean = false,
@@ -75,6 +76,7 @@ class PostersViewModel @Inject constructor(
     init {
         load()
         loadVenues()
+        loadEvents()
     }
 
     fun load(
@@ -155,10 +157,16 @@ class PostersViewModel @Inject constructor(
         }
     }
 
-    suspend fun eventsForVenue(venueId: UUID) =
-        runCatching { eventService.fetchEvents().filter { it.event.venueId == venueId } }
-            .getOrDefault(emptyList())
+    private fun loadEvents() = viewModelScope.launch {
+        runCatching { eventService.fetchEvents() }.onSuccess { events ->
+            _state.update { it.copy(events = events) }
+        }
+    }
 
+    fun eventsForVenue(venueId: UUID?): List<com.ashapps.convene.data.model.HubEventItem> {
+        if (venueId == null) return emptyList()
+        return _state.value.events.filter { it.event.venueId == venueId }
+    }
     fun create(draft: PosterDraft) = mutate {
         val created = service.createPoster(
             draft,

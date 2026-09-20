@@ -56,9 +56,8 @@ fun downloadPresignedToCache(
         throw IOException("Presigned download failed: HTTP ${response.code}")
     }
     response.use { resp ->
-        val body = resp.body ?: throw IOException("Empty body")
         out.outputStream().use { sink ->
-            body.byteStream().use { source -> source.copyTo(sink) }
+            resp.body.byteStream().use { source -> source.copyTo(sink) }
         }
     }
     return out

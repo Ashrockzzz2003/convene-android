@@ -1,16 +1,20 @@
 package com.ashapps.convene.ui.hub
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -24,10 +28,15 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.Venue
-import com.ashapps.convene.ui.components.StatusCapsule
+import com.ashapps.convene.data.model.VenueType
+import com.ashapps.convene.ui.components.MetricColumn
+import com.ashapps.convene.ui.components.StatusTone
+import com.ashapps.convene.ui.components.TonalStatusChip
+import com.ashapps.convene.ui.components.aclDimmed
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import com.ashapps.convene.ui.util.formatDayTime
 
@@ -50,31 +59,71 @@ fun VenueCard(venue: Venue, modifier: Modifier = Modifier) {
                 .padding(ConveneSpacing.lg),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        venue.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TonalStatusChip(venue.venueType.label(), venue.venueType.tone())
+                }
                 Text(
-                    venue.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                )
-                Text(
-                    venue.description,
-                    style = MaterialTheme.typography.bodySmall,
+                    venue.description.ifBlank { venue.latestStatusUpdate.message },
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            StatusCapsule(venue.venueType.name, MaterialTheme.colorScheme.primary)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.lg),
+            ) {
+                MetricColumn("Items", venue.itemCount.toString(), Modifier.weight(1f))
+                MetricColumn("Finance", venue.financeItemCount.toString(), Modifier.weight(1f))
+                MetricColumn("Design", venue.designItemCount.toString(), Modifier.weight(1f))
+            }
         }
     }
 }
 
 @Composable
-fun NewVenueCard(modifier: Modifier = Modifier) {
+fun NewVenueCard(
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     Card(
-        modifier = modifier.semantics { contentDescription = "Create venue" },
+        modifier = modifier
+            .aclDimmed(enabled)
+            .semantics {
+                contentDescription = if (enabled) "Create venue" else "Create venue unavailable"
+            },
         shape = RectangleShape,
-        colors = HubCarouselCardColors(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            },
+            contentColor = if (enabled) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        ),
+        border = if (enabled) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        } else {
+            null
+        },
     ) {
         Column(
             modifier = Modifier
@@ -83,17 +132,96 @@ fun NewVenueCard(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.padding(ConveneSpacing.md).size(28.dp),
+                )
+            }
+            Spacer(Modifier.height(ConveneSpacing.md))
             Text(
-                "New",
+                if (enabled) "New venue" else "Locked",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                if (enabled) "Add a catalog space" else "Needs general admin",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+fun NewEventCard(
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Card(
+        modifier = modifier
+            .aclDimmed(enabled)
+            .semantics {
+                contentDescription = if (enabled) "Create event" else "Create event unavailable"
+            },
+        shape = RectangleShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) {
+                MaterialTheme.colorScheme.tertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            },
+            contentColor = if (enabled) {
+                MaterialTheme.colorScheme.onTertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        ),
+        border = if (enabled) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f))
+        } else {
+            null
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(ConveneSpacing.lg),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.padding(ConveneSpacing.md).size(28.dp),
+                )
+            }
+            Spacer(Modifier.height(ConveneSpacing.md))
+            Text(
+                if (enabled) "New event" else "Locked",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                if (enabled) "Schedule on a venue" else "Needs event write access",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -113,38 +241,52 @@ fun EventCard(item: HubEventItem, modifier: Modifier = Modifier) {
                 .padding(ConveneSpacing.lg),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm)) {
                 Text(
                     event.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    item.venueName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.xs),
+                ) {
+                    Icon(
+                        Icons.Outlined.Place,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        item.venueName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     formatDayTime(event.startTime),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
-                Text(
-                    "${event.speakerCount} speaker${if (event.speakerCount == 1) "" else "s"}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            if (event.statusSummary.isNotBlank()) {
-                Text(
-                    event.statusSummary,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 2,
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                MetricColumn(
+                    "Speakers",
+                    event.speakerCount.toString(),
                 )
+                if (event.statusSummary.isNotBlank()) {
+                    TonalStatusChip(event.statusSummary, StatusTone.Attention)
+                }
             }
         }
     }
@@ -186,17 +328,20 @@ fun EventListCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     item.venueName,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     "${formatDayTime(event.startTime)} – ${formatDayTime(event.endTime)}",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
                 )
                 Text(
                     buildString {
@@ -208,6 +353,7 @@ fun EventListCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Icon(
@@ -217,4 +363,13 @@ fun EventListCard(
             )
         }
     }
+}
+
+private fun VenueType.label(): String = name.replace('_', ' ')
+
+private fun VenueType.tone(): StatusTone = when (this) {
+    VenueType.HALL -> StatusTone.Info
+    VenueType.PR -> StatusTone.Attention
+    VenueType.FOOD -> StatusTone.Positive
+    VenueType.SPONSOR -> StatusTone.Critical
 }

@@ -1,14 +1,23 @@
 package com.ashapps.convene.data.service
 
 import com.ashapps.convene.api.ApiHandler
+import com.ashapps.convene.data.model.EventDraft
 import com.ashapps.convene.data.model.EventEntry
 import com.ashapps.convene.data.model.EventEntryDraft
+import com.ashapps.convene.data.model.EventSpeaker
+import com.ashapps.convene.data.model.EventSpeakerDraft
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.RegisteredAttendee
 import com.ashapps.convene.data.remote.CreateEventEntryRequest
+import com.ashapps.convene.data.remote.CreateEventRequest
+import com.ashapps.convene.data.remote.CreateSpeakerRequest
 import com.ashapps.convene.data.remote.EventApi
 import com.ashapps.convene.data.remote.PatchEventEntryRequest
+import com.ashapps.convene.data.remote.PatchEventRequest
+import com.ashapps.convene.data.remote.PatchSpeakerRequest
+import com.ashapps.convene.data.remote.toApiInstant
 import com.ashapps.convene.data.remote.toEventEntry
+import com.ashapps.convene.data.remote.toEventSpeaker
 import com.ashapps.convene.data.remote.toHubEventItem
 import com.ashapps.convene.data.remote.toRegisteredAttendee
 import java.util.UUID
@@ -27,6 +36,94 @@ class HttpEventService @Inject constructor(
 
     override suspend fun fetchEvent(id: UUID): HubEventItem = api.runCatching {
         api.unwrap(eventApi.get(id.toString())).toHubEventItem()
+    }
+
+    override suspend fun createEvent(draft: EventDraft): HubEventItem = api.runCatching {
+        require(draft.name.isNotBlank()) { "Name is required." }
+        require(draft.endAt > draft.startAt) { "End must be after start." }
+        api.unwrap(
+            eventApi.create(
+                CreateEventRequest(
+                    venueId = draft.venueId.toString(),
+                    name = draft.name.trim(),
+                    description = draft.description.trim().ifBlank { null },
+                    startAt = draft.startAt.toApiInstant(),
+                    endAt = draft.endAt.toApiInstant(),
+                ),
+            ),
+        ).toHubEventItem()
+    }
+
+    override suspend fun updateEvent(id: UUID, draft: EventDraft): HubEventItem = api.runCatching {
+        require(draft.name.isNotBlank()) { "Name is required." }
+        require(draft.endAt > draft.startAt) { "End must be after start." }
+        api.unwrap(
+            eventApi.update(
+                id = id.toString(),
+                body = PatchEventRequest(
+                    venueId = draft.venueId.toString(),
+                    name = draft.name.trim(),
+                    description = draft.description.trim(),
+                    startAt = draft.startAt.toApiInstant(),
+                    endAt = draft.endAt.toApiInstant(),
+                ),
+            ),
+        ).toHubEventItem()
+    }
+
+    override suspend fun deleteEvent(id: UUID) {
+        api.runCatching {
+            api.unwrap(eventApi.delete(id.toString()))
+            Unit
+        }
+    }
+
+    override suspend fun addSpeaker(eventId: UUID, draft: EventSpeakerDraft): EventSpeaker =
+        api.runCatching {
+            require(draft.name.isNotBlank()) { "Name is required." }
+            require(draft.email.contains('@')) { "Valid email is required." }
+            api.unwrap(
+                eventApi.createSpeaker(
+                    eventId = eventId.toString(),
+                    body = CreateSpeakerRequest(
+                        name = draft.name.trim(),
+                        email = draft.email.trim().lowercase(),
+                        title = draft.title.trim().ifBlank { null },
+                    ),
+                ),
+            ).toEventSpeaker()
+        }
+
+    override suspend fun updateSpeaker(
+        eventId: UUID,
+        speakerId: UUID,
+        draft: EventSpeakerDraft,
+    ): EventSpeaker = api.runCatching {
+        require(draft.name.isNotBlank()) { "Name is required." }
+        require(draft.email.contains('@')) { "Valid email is required." }
+        api.unwrap(
+            eventApi.updateSpeaker(
+                eventId = eventId.toString(),
+                speakerId = speakerId.toString(),
+                body = PatchSpeakerRequest(
+                    name = draft.name.trim(),
+                    email = draft.email.trim().lowercase(),
+                    title = draft.title.trim().ifBlank { null },
+                ),
+            ),
+        ).toEventSpeaker()
+    }
+
+    override suspend fun removeSpeaker(eventId: UUID, speakerId: UUID) {
+        api.runCatching {
+            api.unwrap(
+                eventApi.deleteSpeaker(
+                    eventId = eventId.toString(),
+                    speakerId = speakerId.toString(),
+                ),
+            )
+            Unit
+        }
     }
 
     override suspend fun fetchEntries(eventId: UUID): List<EventEntry> = api.runCatching {

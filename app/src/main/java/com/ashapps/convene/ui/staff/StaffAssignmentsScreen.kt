@@ -75,16 +75,15 @@ fun StaffAssignmentsScreen(
         onBack = onBack,
         subtitle = type.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase),
         floatingActionButton = {
-            if (state.canWrite) {
-                ConveneCreateFab(
-                    onClick = {
-                        editing = null
-                        showEditor = true
-                    },
-                    contentDescription = "Add assignment",
-                    icon = Icons.Default.Add,
-                )
-            }
+            ConveneCreateFab(
+                onClick = {
+                    editing = null
+                    showEditor = true
+                },
+                contentDescription = "Add assignment",
+                icon = Icons.Default.Add,
+                enabled = state.canWrite,
+            )
         },
     ) { padding ->
         LazyColumn(

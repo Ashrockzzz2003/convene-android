@@ -53,11 +53,14 @@ class HttpApiJourneyTest {
         val client = OkHttpClient.Builder()
             .cookieJar(cookieJar)
             .addInterceptor { chain ->
-                chain.proceed(
-                    chain.request().newBuilder()
-                        .header("Content-Type", "application/json")
-                        .build(),
-                )
+                val request = chain.request()
+                val hasMultipart = request.body?.contentType()?.type == "multipart"
+                val next = if (hasMultipart || request.header("Content-Type") != null) {
+                    request
+                } else {
+                    request.newBuilder().header("Content-Type", "application/json").build()
+                }
+                chain.proceed(next)
             }
             .build()
         retrofit = Retrofit.Builder()
@@ -372,7 +375,7 @@ class HttpApiJourneyTest {
 
         server.enqueue(
             MockResponse().setBody(
-                """{"data":{"users":[{"id":"$userId","name":"Meera","email":"meera@amrita.edu",
+                """{"data":{"users":[{"id":"$userId","name":"Meera","email":"meera@example.com",
                 "phone":"+9199","state":"active","orgs":[{"org_id":"$foodOrg","org_slug":"food",
                 "role":"member"}]}]},"error":null}""",
             ),
@@ -988,6 +991,127 @@ class HttpApiJourneyTest {
         )
         try {
             service.approvePoster(java.util.UUID.fromString("d1000002-0000-4000-8000-000000000002"))
+            error("expected ApiException")
+        } catch (e: ApiException) {
+            assertTrue(e.failure is ApiFailure.Forbidden)
+        }
+    }
+
+    @Test
+    fun procurement_createSubmitApprove_andBillUpload() = runTest {
+        val procurementApi = retrofit.create(ProcurementApi::class.java)
+        val service = com.ashapps.convene.data.service.HttpFinanceService(procurementApi, api)
+        val id = "f1000001-0000-4000-8000-000000000001"
+        val billId = "f1000002-0000-4000-8000-000000000002"
+        val hallOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Hall)
+        val financeUser = "a1000001-0000-4000-8000-000000000001"
+        val hallUser = "a1000002-0000-4000-8000-000000000002"
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":[{"id":"$id","title":"Rig","status":"DRAFT",
+                "vertical_org_id":"$hallOrg","amount_cents":12500,
+                "review_summary":{"mandatory_done":false,"finance_approved":false}}],"error":null}""",
+            ),
+        )
+        assertEquals(1, service.fetchProcurements().size)
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","title":"Stage lighting","status":"DRAFT",
+                "vertical_org_id":"$hallOrg","amount_cents":12500,
+                "description":"e2e","review_summary":{"mandatory_done":false,"finance_approved":false},
+                "timeline":[],"bills":[]},"error":null}""",
+            ),
+        )
+        val created = service.createProcurement(
+            com.ashapps.convene.data.model.ProcurementDraft(
+                title = "Stage lighting",
+                description = "e2e",
+                verticalOrgId = hallOrg,
+                amountCents = 12_500,
+            ),
+        )
+        assertEquals(com.ashapps.convene.data.model.FinanceWorkflowStatus.DRAFT, created.status)
+        assertEquals(12_500L, created.amount.paise)
+        assertEquals("POST", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","title":"Stage lighting","status":"IN_REVIEW",
+                "vertical_org_id":"$hallOrg","amount_cents":12500,
+                "reviewers":[{"user_id":"$financeUser","name":"Fin","kind":"MANDATORY",
+                "org_slug":"finance","role_name":"admin","stage":0,"status":"PENDING"}],
+                "review_summary":{"mandatory_done":false,"finance_approved":false,"current_stage":0}
+                },"error":null}""",
+            ),
+        )
+        val submitted = service.submitProcurement(
+            java.util.UUID.fromString(id),
+            listOf(
+                com.ashapps.convene.data.model.StageAssignee(0, java.util.UUID.fromString(financeUser)),
+                com.ashapps.convene.data.model.StageAssignee(1, java.util.UUID.fromString(hallUser)),
+            ),
+        )
+        assertEquals(com.ashapps.convene.data.model.FinanceWorkflowStatus.IN_REVIEW, submitted.status)
+        assertEquals(1, submitted.reviewers.size)
+        assertEquals("POST", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","title":"Stage lighting","status":"APPROVED",
+                "vertical_org_id":"$hallOrg","amount_cents":12500,
+                "review_summary":{"mandatory_done":true,"finance_approved":true}},"error":null}""",
+            ),
+        )
+        assertEquals(
+            com.ashapps.convene.data.model.FinanceWorkflowStatus.APPROVED,
+            service.approveProcurement(java.util.UUID.fromString(id)).status,
+        )
+        assertEquals("POST", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$billId","procurement_id":"$id","file_name":"quote.png",
+                "file_type":"image/png","amount_cents":5000,"status":"DRAFT",
+                "download_url":"http://localhost:9000/bucket/quote.png?X-Amz-SignedHeaders=host",
+                "expires_at":"2099-01-01T00:00:00Z"},"error":null}""",
+            ),
+        )
+        val bill = service.uploadBill(
+            com.ashapps.convene.data.model.BillUploadDraft(
+                procurementId = java.util.UUID.fromString(id),
+                bytes = byteArrayOf(1, 2, 3),
+                fileName = "quote.png",
+                mimeType = "image/png",
+                amountCents = 5_000,
+            ),
+        )
+        assertEquals("quote.png", bill.fileName)
+        assertEquals(com.ashapps.convene.data.model.BillStatus.DRAFT, bill.status)
+        assertTrue(bill.downloadUrl!!.contains("localhost:9000"))
+        val uploadReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", uploadReq.method)
+        assertTrue(uploadReq.path!!.contains("/bills"))
+        assertTrue(uploadReq.body != null)
+    }
+
+    @Test
+    fun procurement_approveForbidden_mapsApiFailure() = runTest {
+        val procurementApi = retrofit.create(ProcurementApi::class.java)
+        val service = com.ashapps.convene.data.service.HttpFinanceService(procurementApi, api)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setBody(
+                    """{"data":null,"error":{"type":"ERR_KIND_FORBIDDEN",
+                    "code":"ERR_CODE_DEF_INTERNAL",
+                    "description":{"message":"Not allowed"}}}""",
+                ),
+        )
+        try {
+            service.approveProcurement(java.util.UUID.fromString("f1000001-0000-4000-8000-000000000001"))
             error("expected ApiException")
         } catch (e: ApiException) {
             assertTrue(e.failure is ApiFailure.Forbidden)

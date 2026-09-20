@@ -33,6 +33,7 @@ import com.ashapps.convene.data.model.Poster
 import com.ashapps.convene.data.model.PosterStatus
 import com.ashapps.convene.data.model.PosterType
 import com.ashapps.convene.ui.components.ConveneCreateFab
+import com.ashapps.convene.ui.components.ConveneDetailScaffold
 import com.ashapps.convene.ui.components.ConveneRootScaffold
 import com.ashapps.convene.ui.components.DetailHeroCard
 import com.ashapps.convene.ui.components.DetailHeroHeader
@@ -63,6 +64,7 @@ fun PosterListScreen(
     viewModel: PostersViewModel = hiltViewModel(),
     title: String = "PR",
     subtitle: String = "Posters",
+    onBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showForm by remember { mutableStateOf(false) }
@@ -74,9 +76,7 @@ fun PosterListScreen(
         state.posters.filter {
             (statusFilter == null || it.status == statusFilter) &&
                 (typeFilter == null || it.posterType == typeFilter) &&
-                (query.isBlank() ||
-                    it.title.contains(query, ignoreCase = true) ||
-                    it.venueName.contains(query, ignoreCase = true))
+                (query.isBlank() || matchesPosterQuery(it, query))
         }
     }
     val groups = remember(visible) {
@@ -88,19 +88,15 @@ fun PosterListScreen(
     val inReview = state.posters.count { it.status == PosterStatus.IN_REVIEW }
     val overdue = state.posters.count { it.isOverdue }
 
-    ConveneRootScaffold(
-        title = title,
-        subtitle = subtitle,
-        floatingActionButton = {
-            if (state.canWrite) {
-                ConveneCreateFab(
-                    onClick = { showForm = true },
-                    contentDescription = "New poster",
-                    icon = Icons.Default.Add,
-                )
-            }
-        },
-    ) { padding ->
+    val fab: @Composable () -> Unit = {
+        ConveneCreateFab(
+            onClick = { showForm = true },
+            contentDescription = "New poster",
+            icon = Icons.Default.Add,
+            enabled = state.canWrite,
+        )
+    }
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(ConveneSpacing.lg),
@@ -127,7 +123,7 @@ fun PosterListScreen(
             item {
                 SearchField(query, {
                     query = it
-                }, "Search posters")
+                }, "Search title, venue, or event")
             }
             item {
                 EnumFilterChips(
@@ -170,10 +166,28 @@ fun PosterListScreen(
             }
         }
     }
+
+    if (onBack != null) {
+        ConveneDetailScaffold(
+            title = title,
+            onBack = onBack,
+            subtitle = subtitle,
+            floatingActionButton = fab,
+            content = body,
+        )
+    } else {
+        ConveneRootScaffold(
+            title = title,
+            subtitle = subtitle,
+            floatingActionButton = fab,
+            content = body,
+        )
+    }
     if (showForm) {
         ModalBottomSheet(onDismissRequest = { showForm = false }) {
             PosterFormSheet(
                 venues = state.venues,
+                events = state.events,
                 canPickVenue = true,
                 onSave = {
                     viewModel.create(it)
@@ -235,4 +249,13 @@ fun PosterStatus.tone(): StatusTone = when (this) {
     PosterStatus.IN_REVIEW -> StatusTone.Attention
     PosterStatus.REJECTED, PosterStatus.CANCELLED -> StatusTone.Critical
     PosterStatus.DRAFT -> StatusTone.Neutral
+}
+
+private fun matchesPosterQuery(poster: Poster, query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return poster.title.contains(q, ignoreCase = true) ||
+        poster.venueName.contains(q, ignoreCase = true) ||
+        poster.eventName.orEmpty().contains(q, ignoreCase = true) ||
+        poster.assignedDesigner.orEmpty().contains(q, ignoreCase = true)
 }

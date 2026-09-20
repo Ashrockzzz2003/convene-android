@@ -23,7 +23,7 @@
 | Auth | Cookie `convene_session` |
 | Transport org_id | `0198c2d1-0000-7000-8000-000000000002` (`slug=transport`) |
 
-Dev admin: `admin@gmail.com` / `admin123` (super — bypasses ACL). Assignee for staff allotment must be active `org_member` of transport org.
+Dev admin: `admin@gmail.com` / `<seed-password>` (super — bypasses ACL). Assignee for staff allotment must be active `org_member` of transport org.
 
 ---
 

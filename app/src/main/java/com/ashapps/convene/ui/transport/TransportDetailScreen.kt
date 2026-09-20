@@ -19,12 +19,14 @@ import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.CabTask
 import com.ashapps.convene.data.model.TransportFleetAssignment
 import com.ashapps.convene.data.model.TransportRequestStatus
+import com.ashapps.convene.ui.components.AclLockedHint
 import com.ashapps.convene.ui.components.DetailCallout
 import com.ashapps.convene.ui.components.DetailContentScaffold
 import com.ashapps.convene.ui.components.DetailHeroCard
 import com.ashapps.convene.ui.components.DetailHeroHeader
 import com.ashapps.convene.ui.components.DetailPrimaryAction
 import com.ashapps.convene.ui.components.DetailSecondaryAction
+import com.ashapps.convene.ui.components.DetailSectionLabel
 import com.ashapps.convene.ui.components.OpsSection
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.theme.ConveneSpacing
@@ -92,30 +94,59 @@ fun TransportDetailScreen(
                 DetailCallout("Cancelled: $it")
             }
 
-            if (canAllot) {
-                when (task.status) {
-                    TransportRequestStatus.NEW -> {
-                        DetailPrimaryAction("Assign cab", onClick = { showAssign = true })
-                        DetailSecondaryAction("Cancel request", onClick = onCancel, critical = true)
-                    }
-                    TransportRequestStatus.ALLOTTED -> {
-                        DetailPrimaryAction("Complete trip", onClick = onComplete)
-                        DetailSecondaryAction("Edit fleet", onClick = { showAssign = true })
-                        DetailSecondaryAction("Clear allotment", onClick = onClearAllotment)
-                        DetailSecondaryAction("Cancel request", onClick = onCancel, critical = true)
-                    }
-                    TransportRequestStatus.CANCELLED -> {
-                        DetailPrimaryAction("Re-open as new", onClick = onReopenAsNew)
-                        if (task.fleet != null) {
-                            DetailSecondaryAction(
-                                "Restore allotment",
-                                onClick = onReopenAsAllotted,
-                            )
-                        }
-                        DetailSecondaryAction("Allot cab again", onClick = { showAssign = true })
-                    }
-                    TransportRequestStatus.DONE -> Unit
+            DetailSectionLabel("Actions")
+            when (task.status) {
+                TransportRequestStatus.NEW -> {
+                    DetailPrimaryAction(
+                        "Assign cab",
+                        onClick = { showAssign = true },
+                        enabled = canAllot,
+                    )
+                    DetailSecondaryAction(
+                        "Cancel request",
+                        onClick = onCancel,
+                        critical = true,
+                        enabled = canAllot,
+                    )
                 }
+                TransportRequestStatus.ALLOTTED -> {
+                    DetailPrimaryAction("Complete trip", onClick = onComplete, enabled = canAllot)
+                    DetailSecondaryAction(
+                        "Edit fleet",
+                        onClick = { showAssign = true },
+                        enabled = canAllot,
+                    )
+                    DetailSecondaryAction(
+                        "Clear allotment",
+                        onClick = onClearAllotment,
+                        enabled = canAllot,
+                    )
+                    DetailSecondaryAction(
+                        "Cancel request",
+                        onClick = onCancel,
+                        critical = true,
+                        enabled = canAllot,
+                    )
+                }
+                TransportRequestStatus.CANCELLED -> {
+                    DetailPrimaryAction("Re-open as new", onClick = onReopenAsNew, enabled = canAllot)
+                    if (task.fleet != null) {
+                        DetailSecondaryAction(
+                            "Restore allotment",
+                            onClick = onReopenAsAllotted,
+                            enabled = canAllot,
+                        )
+                    }
+                    DetailSecondaryAction(
+                        "Allot cab again",
+                        onClick = { showAssign = true },
+                        enabled = canAllot,
+                    )
+                }
+                TransportRequestStatus.DONE -> Unit
+            }
+            if (!canAllot && task.status != TransportRequestStatus.DONE) {
+                AclLockedHint("Allotment requires transport admin")
             }
             OpsSection(onStatus = onStatus, onNotify = onNotify)
         }

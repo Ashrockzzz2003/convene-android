@@ -7,29 +7,43 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.data.model.HubEventItem
+import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.ui.components.DetailContentScaffold
 import com.ashapps.convene.ui.components.DetailSectionLabel
 import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.SearchField
+import com.ashapps.convene.ui.components.aclDimmed
 import com.ashapps.convene.ui.hub.EventListCard
+import com.ashapps.convene.ui.hub.HubViewModel
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import java.util.UUID
 
 @Composable
 fun AllEventsScreen(
     events: List<HubEventItem>,
+    venues: List<Venue>,
     onBack: () -> Unit,
     onEvent: (UUID) -> Unit,
+    canCreateEvent: Boolean = false,
+    viewModel: HubViewModel,
 ) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
+    var showCreate by remember { mutableStateOf(false) }
     val visible = remember(events, query) {
         events
             .filter {
@@ -45,6 +59,18 @@ fun AllEventsScreen(
         title = "Hub › Events",
         onBack = onBack,
         subtitle = "${events.size} scheduled",
+        actions = {
+            IconButton(
+                onClick = { if (canCreateEvent) showCreate = true },
+                enabled = canCreateEvent,
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "Create event",
+                    modifier = Modifier.aclDimmed(canCreateEvent),
+                )
+            }
+        },
     ) {
         LazyColumn(
             contentPadding = PaddingValues(ConveneSpacing.lg),
@@ -71,6 +97,18 @@ fun AllEventsScreen(
                     )
                 }
             }
+        }
+    }
+    if (showCreate && canCreateEvent) {
+        ModalBottomSheet(onDismissRequest = { showCreate = false }) {
+            EventFormSheet(
+                venues = venues,
+                isSaving = state.saving,
+                errorMessage = state.saveError,
+                onSave = { draft ->
+                    viewModel.createEvent(draft) { showCreate = false }
+                },
+            )
         }
     }
 }

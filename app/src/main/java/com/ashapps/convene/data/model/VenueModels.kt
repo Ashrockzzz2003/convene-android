@@ -52,3 +52,17 @@ data class VenueDraft(
     val orgId: String? = null,
     val isHidden: Boolean = false,
 )
+
+data class EventDraft(
+    val venueId: UUID,
+    val name: String,
+    val description: String = "",
+    val startAt: Long,
+    val endAt: Long,
+)
+
+data class EventSpeakerDraft(
+    val name: String,
+    val email: String,
+    val title: String = "",
+)

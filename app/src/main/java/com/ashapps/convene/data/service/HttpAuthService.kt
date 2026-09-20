@@ -1,6 +1,7 @@
 package com.ashapps.convene.data.service
 
 import com.ashapps.convene.api.ApiException
+import com.ashapps.convene.api.ApiFailure
 import com.ashapps.convene.api.ApiHandler
 import com.ashapps.convene.data.model.AuthChallenge
 import com.ashapps.convene.data.model.AuthError
@@ -22,13 +23,27 @@ class HttpAuthService @Inject constructor(
 ) : AuthService {
 
     override suspend fun login(email: String, password: String): AuthLoginResult {
-        return api.runCatching {
-            val data = api.unwrap(
-                authApi.login(
-                    LoginRequest(email = email.trim().lowercase(), password = password),
-                ),
-            )
-            AuthLoginResult.Authenticated(data.user.toUser())
+        return try {
+            api.runCatching {
+                val data = api.unwrap(
+                    authApi.login(
+                        LoginRequest(email = email.trim().lowercase(), password = password),
+                    ),
+                )
+                AuthLoginResult.Authenticated(data.user.toUser())
+            }
+        } catch (error: ApiException) {
+            // Hosted seed currently returns ERR_KIND_INTERNAL (500) for bad passwords
+            // instead of AUTH_FAILED — surface as credentials so the UI isn't opaque.
+            if (error.failure is ApiFailure.Server) {
+                throw ApiException(
+                    ApiFailure.AuthFailed(
+                        httpStatus = error.failure.httpStatus,
+                        serverMessage = error.failure.serverMessage,
+                    ),
+                )
+            }
+            throw error
         }
     }
 

@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Apartment
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,14 +44,22 @@ import com.ashapps.convene.ui.components.DetailHeroHeader
 import com.ashapps.convene.ui.components.DetailMetricRow
 import com.ashapps.convene.ui.components.DetailMetricTile
 import com.ashapps.convene.ui.components.DetailPrimaryAction
-import com.ashapps.convene.ui.components.DetailSectionLabel
 import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.EnumFilterChips
+import com.ashapps.convene.ui.components.ExpressiveGroupHeader
 import com.ashapps.convene.ui.components.SearchField
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
+import com.ashapps.convene.ui.components.expressiveGroupShape
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import java.util.UUID
+
+private val poolStatusOrder = listOf(
+    AccommodationPoolStatus.FILLING_FAST,
+    AccommodationPoolStatus.ATTENTION,
+    AccommodationPoolStatus.READY,
+    AccommodationPoolStatus.FULL,
+)
 
 @Composable
 fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewModel()) {
@@ -54,11 +67,27 @@ fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewMo
     var filter by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf<AccommodationPoolStatus?>(null) }
     var request by remember { mutableStateOf(false) }
-    val pools = state.pools.filter {
-        (statusFilter == null || it.status == statusFilter) &&
-            (filter.isBlank() || it.name.contains(filter, true) || it.location.contains(filter, true))
+
+    val pools = remember(state.pools, statusFilter, filter) {
+        state.pools.filter {
+            (statusFilter == null || it.status == statusFilter) &&
+                (
+                    filter.isBlank() ||
+                        it.name.contains(filter, true) ||
+                        it.location.contains(filter, true) ||
+                        it.latestStatus.contains(filter, true)
+                    )
+        }
     }
-    val openBeds = state.pools.sumOf { it.capacity - it.allottedCount }
+    val groups = remember(pools) {
+        poolStatusOrder.mapNotNull { status ->
+            val items = pools.filter { it.status == status }
+            if (items.isEmpty()) null else status to items
+        }
+    }
+    val openBeds = state.pools.sumOf { (it.capacity - it.allottedCount).coerceAtLeast(0) }
+    val fillingFast = state.pools.count { it.status == AccommodationPoolStatus.FILLING_FAST }
+    val fullCount = state.pools.count { it.status == AccommodationPoolStatus.FULL }
     val myTone = when (state.myStay.state) {
         SelfAccommodationState.ALLOTTED -> StatusTone.Positive
         SelfAccommodationState.REQUESTED -> StatusTone.Attention
@@ -70,15 +99,10 @@ fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewMo
         subtitle = "Accommodation",
     ) { padding ->
         LazyColumn(
-            Modifier.padding(padding),
+            Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(ConveneSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
         ) {
-            state.errorMessage?.let { message ->
-                item {
-                    Text(message, color = MaterialTheme.colorScheme.error)
-                }
-            }
             item {
                 DetailHeroCard {
                     DetailHeroHeader(
@@ -101,14 +125,26 @@ fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewMo
                 }
             }
             item {
-                DetailMetricRow {
-                    DetailMetricTile("Pools", state.pools.size.toString(), StatusTone.Info)
-                    DetailMetricTile("Open beds", openBeds.coerceAtLeast(0).toString(), StatusTone.Positive)
-                    DetailMetricTile(
-                        "Full",
-                        state.pools.count { it.status == AccommodationPoolStatus.FULL }.toString(),
-                        StatusTone.Attention,
+                DetailHeroCard {
+                    DetailHeroHeader(
+                        title = "Pool desk",
+                        overline = "Accommodation",
+                        status = "${state.pools.size} pools",
+                        statusTone = if (fillingFast > 0) StatusTone.Attention else StatusTone.Info,
                     )
+                    Text(
+                        "Browse housing inventory by urgency and open beds.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    DetailMetricRow {
+                        DetailMetricTile("Pools", state.pools.size.toString(), StatusTone.Info)
+                        DetailMetricTile("Open beds", openBeds.toString(), StatusTone.Positive)
+                        DetailMetricTile("Full", fullCount.toString(), StatusTone.Attention)
+                    }
+                    state.errorMessage?.let { message ->
+                        Text(message, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             item { SearchField(filter, { filter = it }, "Search pools or locations") }
@@ -118,13 +154,36 @@ fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewMo
                     selected = statusFilter,
                     onSelect = { statusFilter = it },
                     label = { it.name.replace('_', ' ') },
+                    includeAll = true,
                 )
             }
-            item { DetailSectionLabel("Pools · ${pools.size}") }
-            items(pools, key = { it.id }) { pool ->
-                PoolCard(pool, Modifier.clickable { onPool(pool.id) })
+            groups.forEach { (status, items) ->
+                stickyHeader(key = "pool-$status") {
+                    ExpressiveGroupHeader(
+                        title = status.name.replace('_', ' '),
+                        count = items.size,
+                        tone = status.tone(),
+                    )
+                }
+                itemsIndexed(items, key = { _, pool -> pool.id }) { index, pool ->
+                    PoolCard(
+                        pool = pool,
+                        shape = expressiveGroupShape(index, items.size),
+                        modifier = Modifier.clickable { onPool(pool.id) },
+                    )
+                }
             }
-            if (pools.isEmpty()) item { EmptyState("No accommodation pools match this filter.") }
+            if (pools.isEmpty()) {
+                item {
+                    EmptyState(
+                        if (filter.isBlank() && statusFilter == null) {
+                            "No accommodation pools yet."
+                        } else {
+                            "No accommodation pools match this filter."
+                        },
+                    )
+                }
+            }
         }
     }
     if (request) {
@@ -138,13 +197,19 @@ fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewMo
 }
 
 @Composable
-private fun PoolCard(pool: AccommodationPool, modifier: Modifier = Modifier) {
+private fun PoolCard(
+    pool: AccommodationPool,
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.extraLarge,
+) {
     val tone = pool.status.tone()
     val open = (pool.capacity - pool.allottedCount).coerceAtLeast(0)
-    Surface(
+    Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
     ) {
         Row(
             Modifier.padding(ConveneSpacing.lg),
@@ -175,6 +240,8 @@ private fun PoolCard(pool: AccommodationPool, modifier: Modifier = Modifier) {
                         pool.name,
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f).padding(end = ConveneSpacing.sm),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     TonalStatusChip(pool.status.name.replace('_', ' '), tone)
                 }
@@ -182,18 +249,23 @@ private fun PoolCard(pool: AccommodationPool, modifier: Modifier = Modifier) {
                     pool.location,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     "${pool.allottedCount}/${pool.capacity} allotted · $open open · ${pool.rooms.size} rooms",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Text(
-                    pool.latestStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                )
+                if (pool.latestStatus.isNotBlank()) {
+                    Text(
+                        pool.latestStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

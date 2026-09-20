@@ -3,6 +3,8 @@ package com.ashapps.convene.ui.hub
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ashapps.convene.api.ApiException
+import com.ashapps.convene.data.model.EventDraft
+import com.ashapps.convene.data.model.EventSpeakerDraft
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.data.model.VenueDraft
@@ -70,6 +72,114 @@ class HubViewModel @Inject constructor(
             _state.update { it.copy(saving = false) }
         }
     }
+
+    fun createEvent(draft: EventDraft, onSuccess: () -> Unit = {}) = viewModelScope.launch {
+        _state.update { it.copy(saving = true, saveError = null) }
+        try {
+            events.createEvent(draft)
+            load()
+            onSuccess()
+        } catch (error: ApiException) {
+            _state.update { it.copy(saveError = error.failure.userMessage) }
+        } catch (error: IllegalArgumentException) {
+            _state.update { it.copy(saveError = error.message) }
+        } catch (_: Exception) {
+            _state.update { it.copy(saveError = "Couldn’t create event. Try again.") }
+        } finally {
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    fun updateEvent(id: UUID, draft: EventDraft, onSuccess: () -> Unit = {}) = viewModelScope.launch {
+        _state.update { it.copy(saving = true, saveError = null) }
+        try {
+            events.updateEvent(id, draft)
+            load()
+            refreshEvent(id)
+            onSuccess()
+        } catch (error: ApiException) {
+            _state.update { it.copy(saveError = error.failure.userMessage) }
+        } catch (error: IllegalArgumentException) {
+            _state.update { it.copy(saveError = error.message) }
+        } catch (_: Exception) {
+            _state.update { it.copy(saveError = "Couldn’t update event. Try again.") }
+        } finally {
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    fun deleteEvent(id: UUID, onSuccess: () -> Unit = {}) = viewModelScope.launch {
+        _state.update { it.copy(saving = true, saveError = null) }
+        try {
+            events.deleteEvent(id)
+            _state.update { state ->
+                state.copy(events = state.events.filterNot { it.event.id == id })
+            }
+            onSuccess()
+        } catch (error: ApiException) {
+            _state.update { it.copy(saveError = error.failure.userMessage) }
+        } catch (_: Exception) {
+            _state.update { it.copy(saveError = "Couldn’t delete event. Try again.") }
+        } finally {
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    fun addSpeaker(eventId: UUID, draft: EventSpeakerDraft, onSuccess: () -> Unit = {}) =
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true, saveError = null) }
+            try {
+                events.addSpeaker(eventId, draft)
+                refreshEvent(eventId)
+                onSuccess()
+            } catch (error: ApiException) {
+                _state.update { it.copy(saveError = error.failure.userMessage) }
+            } catch (error: IllegalArgumentException) {
+                _state.update { it.copy(saveError = error.message) }
+            } catch (_: Exception) {
+                _state.update { it.copy(saveError = "Couldn’t add speaker. Try again.") }
+            } finally {
+                _state.update { it.copy(saving = false) }
+            }
+        }
+
+    fun updateSpeaker(
+        eventId: UUID,
+        speakerId: UUID,
+        draft: EventSpeakerDraft,
+        onSuccess: () -> Unit = {},
+    ) = viewModelScope.launch {
+        _state.update { it.copy(saving = true, saveError = null) }
+        try {
+            events.updateSpeaker(eventId, speakerId, draft)
+            refreshEvent(eventId)
+            onSuccess()
+        } catch (error: ApiException) {
+            _state.update { it.copy(saveError = error.failure.userMessage) }
+        } catch (error: IllegalArgumentException) {
+            _state.update { it.copy(saveError = error.message) }
+        } catch (_: Exception) {
+            _state.update { it.copy(saveError = "Couldn’t update speaker. Try again.") }
+        } finally {
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    fun removeSpeaker(eventId: UUID, speakerId: UUID, onSuccess: () -> Unit = {}) =
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true, saveError = null) }
+            try {
+                events.removeSpeaker(eventId, speakerId)
+                refreshEvent(eventId)
+                onSuccess()
+            } catch (error: ApiException) {
+                _state.update { it.copy(saveError = error.failure.userMessage) }
+            } catch (_: Exception) {
+                _state.update { it.copy(saveError = "Couldn’t remove speaker. Try again.") }
+            } finally {
+                _state.update { it.copy(saving = false) }
+            }
+        }
 
     fun updateVenue(id: UUID, draft: VenueDraft, onSuccess: () -> Unit = {}) = viewModelScope.launch {
         _state.update { it.copy(saving = true, saveError = null) }

@@ -37,7 +37,7 @@ Same as login handoff:
 | food | `0198c2d1-0000-7000-8000-000000000007` |
 | sponsor | `0198c2d1-0000-7000-8000-000000000008` |
 
-Dev admin: `admin@gmail.com` / `admin123` (can list all orgs and CUD venues).
+Dev admin: `admin@gmail.com` / `<seed-password>` (can list all orgs and CUD venues).
 
 ---
 

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.data.model.VenueEvent
+import com.ashapps.convene.ui.components.AclLockedHint
 import com.ashapps.convene.ui.components.DetailCallout
 import com.ashapps.convene.ui.components.DetailContentScaffold
 import com.ashapps.convene.ui.components.DetailHeroCard
@@ -44,6 +45,7 @@ import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.OpsSection
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
+import com.ashapps.convene.ui.components.aclDimmed
 import com.ashapps.convene.ui.hub.HubViewModel
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import java.util.UUID
@@ -72,10 +74,15 @@ fun VenueDetailScreen(
         onBack = onBack,
         subtitle = current.venueType.name.replace('_', ' '),
         actions = {
-            if (canEditVenue) {
-                IconButton(onClick = { showEdit = true }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit venue")
-                }
+            IconButton(
+                onClick = { if (canEditVenue) showEdit = true },
+                enabled = canEditVenue,
+            ) {
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = "Edit venue",
+                    modifier = Modifier.aclDimmed(canEditVenue),
+                )
             }
         },
     ) {
@@ -110,6 +117,9 @@ fun VenueDetailScreen(
                     onPosters = onPosters,
                     onProposePoster = onProposePoster,
                 )
+            }
+            if (!canEditVenue) {
+                item { AclLockedHint("Venue edits require general admin") }
             }
             item { DetailSectionLabel("Events · ${events.size}") }
             items(events, key = { it.id }) { event ->

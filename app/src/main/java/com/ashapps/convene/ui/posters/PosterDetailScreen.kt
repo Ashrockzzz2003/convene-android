@@ -55,6 +55,7 @@ import com.ashapps.convene.data.remote.isPresignedExpired
 import com.ashapps.convene.data.remote.mimeForAttachmentKind
 import com.ashapps.convene.data.remote.openPresignedInOtherApp
 import com.ashapps.convene.ui.components.ChoiceChips
+import com.ashapps.convene.ui.components.AclLockedHint
 import com.ashapps.convene.ui.components.DetailCallout
 import com.ashapps.convene.ui.components.DetailContentScaffold
 import com.ashapps.convene.ui.components.DetailHeroCard
@@ -74,6 +75,8 @@ import com.ashapps.convene.ui.components.ReviewProgressRail
 import com.ashapps.convene.ui.components.ReviewerChipsRow
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.WorkflowTimeline
+import com.ashapps.convene.ui.components.WorkflowTimelineEvent
+import com.ashapps.convene.ui.components.aclDimmed
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import com.ashapps.convene.ui.util.formatDayTime
 import java.util.UUID
@@ -127,9 +130,13 @@ fun PosterDetailScreen(
         onBack = onBack,
         subtitle = poster.venueName.ifBlank { "Poster" },
         actions = {
-            if (canWrite && !poster.isTerminal) {
-                IconButton(onClick = { showEdit = true }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit poster")
+            if (!poster.isTerminal) {
+                IconButton(onClick = { if (canWrite) showEdit = true }, enabled = canWrite) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "Edit poster",
+                        modifier = Modifier.aclDimmed(canWrite),
+                    )
                 }
             }
         },
@@ -166,30 +173,39 @@ fun PosterDetailScreen(
                 hint = summaryHint,
                 onRemovePending = if (canWrite) onRemoveReviewer else null,
             )
-            if (canWrite && !poster.isTerminal) {
-                DetailTonalAction("Add optional reviewers", onClick = { showAddReviewers = true })
+            if (!poster.isTerminal) {
+                DetailTonalAction(
+                    "Add optional reviewers",
+                    onClick = { showAddReviewers = true },
+                    enabled = canWrite,
+                )
+                if (!canWrite) AclLockedHint()
             }
 
             if (!poster.isTerminal) {
                 DetailSectionLabel("Review")
-                if (canWrite && (poster.status == PosterStatus.DRAFT || poster.status == PosterStatus.REJECTED)) {
-                    DetailPrimaryAction("Submit for review", onClick = onSubmit)
+                if (poster.status == PosterStatus.DRAFT || poster.status == PosterStatus.REJECTED) {
+                    DetailPrimaryAction("Submit for review", onClick = onSubmit, enabled = canWrite)
+                    if (!canWrite) AclLockedHint()
                 }
                 if (poster.status == PosterStatus.IN_REVIEW) {
-                    if (canActOnReview) {
-                        DetailTonalAction("Approve", onClick = onApprove)
-                        DetailSecondaryAction("Reject", onClick = { showReject = true }, critical = true)
-                    } else {
-                        Text(
-                            "Waiting on reviews",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    DetailTonalAction("Approve", onClick = onApprove, enabled = canActOnReview)
+                    DetailSecondaryAction(
+                        "Reject",
+                        onClick = { showReject = true },
+                        critical = true,
+                        enabled = canActOnReview,
+                    )
+                    if (!canActOnReview) {
+                        AclLockedHint("Waiting on assigned reviewers")
                     }
                 }
-                if (canWrite) {
-                    DetailSecondaryAction("Cancel poster", onClick = { confirmCancel = true }, critical = true)
-                }
+                DetailSecondaryAction(
+                    "Cancel poster",
+                    onClick = { confirmCancel = true },
+                    critical = true,
+                    enabled = canWrite,
+                )
             }
 
             DetailSectionLabel("Details")
@@ -233,12 +249,13 @@ fun PosterDetailScreen(
                     )
                 }
             }
-            if (canWrite && !poster.isTerminal) {
+            if (!poster.isTerminal) {
                 DetailTonalAction(
                     if (uploading) "Uploading…" else "Upload artwork",
                     onClick = { showUpload = true },
-                    enabled = !uploading,
+                    enabled = canWrite && !uploading,
                 )
+                if (!canWrite) AclLockedHint("Upload requires write access")
             }
 
             if (versions.isNotEmpty()) {
@@ -278,12 +295,24 @@ fun PosterDetailScreen(
                     versionLabel = "v${comment.version}",
                 )
             }
-            if (canWrite && !poster.isTerminal) {
-                ReviewCommentComposer(onPost = onComment)
+            if (!poster.isTerminal) {
+                if (canWrite) {
+                    ReviewCommentComposer(onPost = onComment)
+                } else {
+                    AclLockedHint("Commenting requires write access")
+                }
             }
 
             DetailSectionLabel("Timeline")
-            WorkflowTimeline(events = poster.timeline.map { it.message to it.detail })
+            WorkflowTimeline(
+                events = poster.timeline.map {
+                    WorkflowTimelineEvent(
+                        title = it.message,
+                        detail = it.detail,
+                        timestamp = formatDayTime(it.occurredAt),
+                    )
+                },
+            )
             Spacer(Modifier.height(24.dp))
         }
     }

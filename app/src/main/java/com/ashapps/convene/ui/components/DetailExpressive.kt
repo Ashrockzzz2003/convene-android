@@ -252,6 +252,8 @@ fun DetailTonalAction(
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
         ),
     ) {
         Text(title, style = MaterialTheme.typography.labelLarge)
@@ -280,7 +282,10 @@ fun DetailSecondaryAction(
             shape = RoundedCornerShape(ConveneRadius.pill),
             pressedShape = RoundedCornerShape(ConveneRadius.xl),
         ),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = content,
+            disabledContentColor = content.copy(alpha = 0.38f),
+        ),
     ) {
         Text(title, style = MaterialTheme.typography.labelLarge)
     }

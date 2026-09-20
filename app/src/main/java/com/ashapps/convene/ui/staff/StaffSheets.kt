@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.StaffAssignment
 import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
+import com.ashapps.convene.data.model.StaffOrgRole
 import com.ashapps.convene.data.model.StatusTarget
 import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.data.model.WorkStatus
@@ -35,6 +36,7 @@ fun StaffEditorSheet(
     onSave: (StaffMember) -> Unit,
     onDelete: (() -> Unit)? = null,
     canCreateGeneralAdmin: Boolean = false,
+    canAssignOrgAdmin: Boolean = false,
 ) {
     var name by remember(member) { mutableStateOf(member?.name.orEmpty()) }
     var email by remember(member) { mutableStateOf(member?.email.orEmpty()) }
@@ -47,15 +49,19 @@ fun StaffEditorSheet(
     var isGeneralAdmin by remember(member) {
         mutableStateOf(member?.isGeneralAdmin == true)
     }
+    var orgRole by remember(member) {
+        mutableStateOf(member?.orgRole ?: StaffOrgRole.MEMBER)
+    }
     val showGeneralAdminOption = canCreateGeneralAdmin || member?.isGeneralAdmin == true
     val needsOrg = !isGeneralAdmin
+    val showOrgRole = member == null && needsOrg
     val canSave = name.isNotBlank() && email.contains('@') && (!needsOrg || orgs.isNotEmpty())
     FormSheetColumn {
         Text(if (member == null) "Add Staff Member" else "Edit Staff Member", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") })
         OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") })
         if (showGeneralAdminOption && member == null) {
-            Text("Role", style = MaterialTheme.typography.labelLarge)
+            Text("Account type", style = MaterialTheme.typography.labelLarge)
             ChoiceChips(
                 options = listOf(false, true),
                 selected = isGeneralAdmin,
@@ -75,6 +81,34 @@ fun StaffEditorSheet(
                 "General admin",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (showOrgRole) {
+            Text("Org role", style = MaterialTheme.typography.labelLarge)
+            val roleOptions = if (canAssignOrgAdmin) {
+                listOf(StaffOrgRole.MEMBER, StaffOrgRole.ADMIN)
+            } else {
+                listOf(StaffOrgRole.MEMBER)
+            }
+            ChoiceChips(
+                options = roleOptions,
+                selected = if (orgRole in roleOptions) orgRole else StaffOrgRole.MEMBER,
+                onSelect = { orgRole = it },
+                label = { if (it == StaffOrgRole.ADMIN) "Admin" else "Member" },
+            )
+            if (!canAssignOrgAdmin) {
+                Text(
+                    "Org admin can only be assigned by platform or general admin.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (member != null && !member.isGeneralAdmin) {
+            Text(
+                "Org role · ${if (member.orgRole == StaffOrgRole.ADMIN) "Admin" else "Member"}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Text("Type", style = MaterialTheme.typography.labelLarge)
@@ -115,12 +149,14 @@ fun StaffEditorSheet(
                         category = category,
                         verticals = orgs,
                         isGeneralAdmin = member.isGeneralAdmin,
+                        orgRole = member.orgRole,
                     ) ?: StaffMember(
                         name = name,
                         email = email,
                         category = category,
                         verticals = orgs,
                         isGeneralAdmin = isGeneralAdmin,
+                        orgRole = if (isGeneralAdmin) StaffOrgRole.MEMBER else orgRole,
                     ),
                 )
             },

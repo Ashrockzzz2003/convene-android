@@ -45,7 +45,7 @@
 | RustFS (local) | `http://localhost:9000` · bucket `convene-devutil` · keys `rustfsadmin` / `rustfsadmin` |
 | Emulator images | If `download_url` host is `localhost`, rewrite to `10.0.2.2` before load |
 
-Dev admin: `admin@gmail.com` / `admin123` (super — bypasses ACL). Staff assignee must be active `org_member` of **pr**.
+Dev admin: `admin@gmail.com` / `<seed-password>` (super — bypasses ACL). Staff assignee must be active `org_member` of **pr**.
 
 ---
 

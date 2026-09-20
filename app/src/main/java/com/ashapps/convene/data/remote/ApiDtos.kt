@@ -497,6 +497,30 @@ data class CreateEventRequest(
 )
 
 @Serializable
+data class PatchEventRequest(
+    @SerialName("venue_id") val venueId: String? = null,
+    val name: String? = null,
+    val description: String? = null,
+    @SerialName("start_at") val startAt: String? = null,
+    @SerialName("end_at") val endAt: String? = null,
+    @SerialName("poster_url") val posterUrl: String? = null,
+)
+
+@Serializable
+data class CreateSpeakerRequest(
+    val name: String,
+    val email: String,
+    val title: String? = null,
+)
+
+@Serializable
+data class PatchSpeakerRequest(
+    val name: String? = null,
+    val email: String? = null,
+    val title: String? = null,
+)
+
+@Serializable
 data class CreateEventRegistrationRequest(
     val name: String,
     val email: String,
@@ -553,6 +577,7 @@ data class CreateStaffUserRequest(
     val email: String,
     val phone: String? = null,
     @SerialName("org_ids") val orgIds: List<String>? = null,
+    @SerialName("org_role") val orgRole: String? = null,
     @SerialName("is_general_admin") val isGeneralAdmin: Boolean = false,
 )
 
@@ -647,7 +672,7 @@ data class ApiPosterTimelineDto(
 
 @Serializable
 data class ApiApprovalReviewerDto(
-    @SerialName("user_id") val userId: String,
+    @SerialName("user_id") val userId: String? = null,
     val name: String? = null,
     val kind: String? = null,
     val status: String? = null,
@@ -711,5 +736,101 @@ data class PosterCommentListData(
 @Serializable
 data class PosterTimelineListData(
     val timeline: List<ApiPosterTimelineDto> = emptyList(),
+)
+
+@Serializable
+data class ApiProcurementDto(
+    val id: String,
+    @SerialName("org_id") val orgId: String? = null,
+    @SerialName("vertical_org_id") val verticalOrgId: String? = null,
+    val title: String = "",
+    val description: String? = null,
+    @SerialName("amount_cents") val amountCents: Long? = null,
+    val status: String? = null,
+    @SerialName("venue_id") val venueId: String? = null,
+    @SerialName("event_id") val eventId: String? = null,
+    @SerialName("venue_name") val venueName: String? = null,
+    @SerialName("event_name") val eventName: String? = null,
+    @SerialName("requested_by_user_id") val requestedByUserId: String? = null,
+    @SerialName("requested_by_name") val requestedByName: String? = null,
+    @SerialName("rejection_reason") val rejectionReason: String? = null,
+    val reviewers: List<ApiApprovalReviewerDto> = emptyList(),
+    @SerialName("review_summary") val reviewSummary: ApiApprovalReviewSummaryDto? = null,
+    val timeline: List<ApiProcurementTimelineDto> = emptyList(),
+    val comments: List<ApiProcurementCommentDto> = emptyList(),
+    val bills: List<ApiProcurementBillDto> = emptyList(),
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ApiProcurementBillDto(
+    val id: String,
+    @SerialName("procurement_id") val procurementId: String? = null,
+    @SerialName("org_id") val orgId: String? = null,
+    @SerialName("vertical_org_id") val verticalOrgId: String? = null,
+    @SerialName("file_name") val fileName: String? = null,
+    @SerialName("file_type") val fileType: String? = null,
+    @SerialName("storage_key") val storageKey: String? = null,
+    @SerialName("download_url") val downloadUrl: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("size_bytes") val sizeBytes: Long? = null,
+    @SerialName("amount_cents") val amountCents: Long? = null,
+    val status: String? = null,
+    @SerialName("uploaded_by_user_id") val uploadedByUserId: String? = null,
+    val reviewers: List<ApiApprovalReviewerDto> = emptyList(),
+    @SerialName("review_summary") val reviewSummary: ApiApprovalReviewSummaryDto? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ApiProcurementCommentDto(
+    val id: String,
+    @SerialName("author_user_id") val authorUserId: String? = null,
+    @SerialName("author_name") val authorName: String? = null,
+    val body: String = "",
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class ApiProcurementTimelineDto(
+    val id: String,
+    val kind: String? = null,
+    val message: String = "",
+    val detail: String? = null,
+    @SerialName("actor_user_id") val actorUserId: String? = null,
+    @SerialName("occurred_at") val occurredAt: String? = null,
+)
+
+@Serializable
+data class CreateProcurementRequest(
+    @SerialName("vertical_org_id") val verticalOrgId: String,
+    val title: String,
+    val description: String? = null,
+    @SerialName("amount_cents") val amountCents: Long? = null,
+    @SerialName("venue_id") val venueId: String? = null,
+    @SerialName("event_id") val eventId: String? = null,
+)
+
+@Serializable
+data class PatchProcurementRequest(
+    val title: String? = null,
+    val description: String? = null,
+    @SerialName("amount_cents") val amountCents: Long? = null,
+    @SerialName("venue_id") val venueId: String? = null,
+    @SerialName("event_id") val eventId: String? = null,
+)
+
+@Serializable
+data class StageAssigneeDto(
+    val stage: Int,
+    @SerialName("user_id") val userId: String,
+)
+
+@Serializable
+data class SubmitProcurementRequest(
+    @SerialName("stage_assignees") val stageAssignees: List<StageAssigneeDto>,
+    @SerialName("optional_reviewer_ids") val optionalReviewerIds: List<String>? = null,
 )
 

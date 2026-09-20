@@ -7,21 +7,30 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,19 +38,53 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ashapps.convene.access.AccessRules.OrgSlug
+import com.ashapps.convene.data.model.BillStatus
+import com.ashapps.convene.data.model.FinanceBill
+import com.ashapps.convene.data.model.FinanceProcurement
 import com.ashapps.convene.data.model.FinanceWorkflowStatus
+import com.ashapps.convene.data.remote.OrgCatalog
 import com.ashapps.convene.ui.components.ConveneCreateFab
 import com.ashapps.convene.ui.components.ConveneRootScaffold
+import com.ashapps.convene.ui.components.DetailHeroCard
+import com.ashapps.convene.ui.components.DetailHeroHeader
+import com.ashapps.convene.ui.components.DetailMetricRow
+import com.ashapps.convene.ui.components.DetailMetricTile
+import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.EnumFilterChips
+import com.ashapps.convene.ui.components.ExpressiveGroupHeader
+import com.ashapps.convene.ui.components.PresignedAsyncImage
+import com.ashapps.convene.ui.components.SearchField
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
+import com.ashapps.convene.ui.components.expressiveGroupShape
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import com.ashapps.convene.ui.util.formatDay
 import java.util.UUID
+
+private val procurementStatusOrder = listOf(
+    FinanceWorkflowStatus.IN_REVIEW,
+    FinanceWorkflowStatus.DRAFT,
+    FinanceWorkflowStatus.REJECTED,
+    FinanceWorkflowStatus.APPROVED,
+    FinanceWorkflowStatus.CANCELLED,
+)
+
+private val billStatusOrder = listOf(
+    BillStatus.IN_REVIEW,
+    BillStatus.DRAFT,
+    BillStatus.REJECTED,
+    BillStatus.APPROVED,
+    BillStatus.CANCELLED,
+)
 
 @Composable
 fun FinanceHomeScreen(
@@ -51,114 +94,424 @@ fun FinanceHomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(0) }
-    var addBill by remember { mutableStateOf(false) }
-    var statusFilter by remember { mutableStateOf<FinanceWorkflowStatus?>(null) }
-    val procurements = state.procurements.filter {
-        statusFilter == null || it.status == statusFilter
+    var showCreate by remember { mutableStateOf(false) }
+    var procurementStatusFilter by remember { mutableStateOf<FinanceWorkflowStatus?>(null) }
+    var billStatusFilter by remember { mutableStateOf<BillStatus?>(null) }
+    var query by remember { mutableStateOf("") }
+
+    val procurements = remember(state.procurements, procurementStatusFilter, query) {
+        state.procurements.filter {
+            (procurementStatusFilter == null || it.status == procurementStatusFilter) &&
+                matchesProcurementQuery(it, query)
+        }
     }
+    val bills = remember(state.bills, billStatusFilter, query) {
+        state.bills.filter {
+            (billStatusFilter == null || it.status == billStatusFilter) &&
+                matchesBillQuery(it, query)
+        }
+    }
+    val procurementGroups = remember(procurements) {
+        procurementStatusOrder.mapNotNull { status ->
+            val items = procurements.filter { it.status == status }
+            if (items.isEmpty()) null else status to items
+        }
+    }
+    val billGroups = remember(bills) {
+        billStatusOrder.mapNotNull { status ->
+            val items = bills.filter { it.status == status }
+            if (items.isEmpty()) null else status to items
+        }
+    }
+
+    val inReviewProcurements = state.procurements.count { it.status == FinanceWorkflowStatus.IN_REVIEW }
+    val approvedProcurements = state.procurements.count { it.status == FinanceWorkflowStatus.APPROVED }
+    val inReviewBills = state.bills.count { it.status == BillStatus.IN_REVIEW }
+    val overdueBills = state.bills.count { it.isOverdue }
+
     ConveneRootScaffold(
         title = "Finance",
         subtitle = if (tab == 0) "Procurements" else "Bills",
         floatingActionButton = {
-            if (tab == 1) {
+            if (tab == 0) {
                 ConveneCreateFab(
-                    onClick = { addBill = true },
-                    contentDescription = "Add bill",
+                    onClick = { showCreate = true },
+                    contentDescription = "New procurement",
                     icon = Icons.Default.Add,
+                    enabled = state.canWrite,
                 )
             }
         },
     ) { padding ->
-        Column(Modifier.padding(padding)) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = ConveneSpacing.lg)) {
-                listOf("Procurements", "Bills").forEachIndexed { index, label ->
-                    SegmentedButton(index == tab, { tab = index }, SegmentedButtonDefaults.itemShape(index, 2)) {
-                        Text(label)
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(ConveneSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
+        ) {
+            item {
+                DetailHeroCard {
+                    DetailHeroHeader(
+                        title = if (tab == 0) "Procurement desk" else "Bills desk",
+                        overline = "Finance",
+                        status = if (tab == 0) {
+                            "${state.procurements.size} requests"
+                        } else {
+                            "${state.bills.size} bills"
+                        },
+                        statusTone = StatusTone.Info,
+                    )
+                    if (tab == 0) {
+                        DetailMetricRow {
+                            DetailMetricTile("Total", state.procurements.size.toString(), StatusTone.Info)
+                            DetailMetricTile("In review", inReviewProcurements.toString(), StatusTone.Attention)
+                            DetailMetricTile("Approved", approvedProcurements.toString(), StatusTone.Positive)
+                        }
+                    } else {
+                        DetailMetricRow {
+                            DetailMetricTile("Total", state.bills.size.toString(), StatusTone.Info)
+                            DetailMetricTile("In review", inReviewBills.toString(), StatusTone.Attention)
+                            DetailMetricTile("Overdue", overdueBills.toString(), StatusTone.Critical)
+                        }
+                    }
+                    state.errorMessage?.let { message ->
+                        Text(message, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
-            LazyColumn(
-                contentPadding = PaddingValues(ConveneSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (tab == 0) {
-                    item {
-                        EnumFilterChips(
-                            options = FinanceWorkflowStatus.entries,
-                            selected = statusFilter,
-                            onSelect = { statusFilter = it },
-                            label = { it.name.replace('_', ' ') },
+            item {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("Procurements", "Bills").forEachIndexed { index, label ->
+                        SegmentedButton(
+                            selected = index == tab,
+                            onClick = { tab = index },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        ) { Text(label) }
+                    }
+                }
+            }
+            item {
+                SearchField(
+                    query,
+                    { query = it },
+                    if (tab == 0) "Search title, venue, event, or vertical" else "Search file name or amount",
+                )
+            }
+            if (tab == 0) {
+                item {
+                    EnumFilterChips(
+                        options = FinanceWorkflowStatus.entries,
+                        selected = procurementStatusFilter,
+                        onSelect = { procurementStatusFilter = it },
+                        label = { it.name.replace('_', ' ') },
+                        includeAll = true,
+                    )
+                }
+                procurementGroups.forEach { (status, items) ->
+                    stickyHeader(key = "proc-$status") {
+                        ExpressiveGroupHeader(
+                            title = status.name.replace('_', ' '),
+                            count = items.size,
+                            tone = status.tone(),
                         )
                     }
-                    items(procurements, key = { it.id }) { item ->
-                        val tone = when (item.status) {
-                            FinanceWorkflowStatus.APPROVED -> StatusTone.Positive
-                            FinanceWorkflowStatus.PENDING_APPROVAL -> StatusTone.Attention
-                            FinanceWorkflowStatus.REJECTED, FinanceWorkflowStatus.CANCELLED -> StatusTone.Critical
-                            FinanceWorkflowStatus.DRAFT -> StatusTone.Neutral
-                        }
-                        Card(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { onProcurement(item.id) },
-                            shape = MaterialTheme.shapes.extraLarge,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ),
-                        ) {
-                            Column(
-                                Modifier.padding(ConveneSpacing.lg),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(item.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                    TonalStatusChip(item.status.name.replace('_', ' '), tone)
-                                }
-                                Text(
-                                    "${item.vendorName} · ${item.amount.formatted()}",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                item.neededBy?.let {
-                                    Text(
-                                        "Needed by ${formatDay(it)}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
+                    itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+                        ProcurementCard(
+                            item = item,
+                            showNeedsReview = viewModel.canActOnProcurement(item) &&
+                                item.status == FinanceWorkflowStatus.IN_REVIEW,
+                            shape = expressiveGroupShape(index, items.size),
+                            modifier = Modifier.clickable { onProcurement(item.id) },
+                        )
                     }
-                } else {
-                    items(state.bills, key = { it.id }) { bill ->
-                        ListItem(
-                            headlineContent = { Text(bill.billNumber) },
-                            modifier = Modifier.clickable { onBill(bill.id) },
-                            supportingContent = {
-                                Text(
-                                    buildString {
-                                        append("${bill.vendorName} · ${bill.amount.formatted()}")
-                                        if (bill.isOverdue) append(" · Overdue")
-                                        else append(" · Due ${formatDay(bill.dueAt)}")
-                                    },
-                                )
+                }
+                if (procurements.isEmpty() && !state.loading) {
+                    item {
+                        EmptyState(
+                            if (query.isBlank() && procurementStatusFilter == null) {
+                                "No procurements yet."
+                            } else {
+                                "No procurements match."
                             },
-                            trailingContent = { Text(bill.status.name) },
+                        )
+                    }
+                }
+            } else {
+                item {
+                    EnumFilterChips(
+                        options = BillStatus.entries,
+                        selected = billStatusFilter,
+                        onSelect = { billStatusFilter = it },
+                        label = { it.name.replace('_', ' ') },
+                        includeAll = true,
+                    )
+                }
+                billGroups.forEach { (status, items) ->
+                    stickyHeader(key = "bill-$status") {
+                        ExpressiveGroupHeader(
+                            title = status.name.replace('_', ' '),
+                            count = items.size,
+                            tone = status.tone(),
+                        )
+                    }
+                    itemsIndexed(items, key = { _, bill -> bill.id }) { index, bill ->
+                        BillCard(
+                            bill = bill,
+                            procurementTitle = bill.procurementId?.let { pid ->
+                                state.procurements.firstOrNull { it.id == pid }?.title
+                            },
+                            shape = expressiveGroupShape(index, items.size),
+                            modifier = Modifier.clickable { onBill(bill.id) },
+                        )
+                    }
+                }
+                if (bills.isEmpty() && !state.loading) {
+                    item {
+                        EmptyState(
+                            if (query.isBlank() && billStatusFilter == null) {
+                                "No bills yet."
+                            } else {
+                                "No bills match."
+                            },
                         )
                     }
                 }
             }
         }
     }
-    if (addBill) ModalBottomSheet(onDismissRequest = { addBill = false }) {
-        BillEditor(
-            procurements = state.procurements,
-            onSave = {
-                viewModel.createBill(it)
-                addBill = false
-            },
-        )
+    if (showCreate) {
+        ModalBottomSheet(onDismissRequest = { showCreate = false }) {
+            ProcurementFormSheet(
+                venues = state.venues,
+                events = state.events,
+                onSave = {
+                    viewModel.createProcurement(it)
+                    showCreate = false
+                },
+            )
+        }
     }
 }
+
+@Composable
+fun ProcurementCard(
+    item: FinanceProcurement,
+    modifier: Modifier = Modifier,
+    showNeedsReview: Boolean = false,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.extraLarge,
+) {
+    val reviewHint = item.reviewSummary
+        ?.takeIf { it.needsMandatoryHint() }
+        ?.mandatoryHintLabel()
+    Card(
+        modifier.fillMaxWidth(),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(Modifier.padding(ConveneSpacing.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(8.dp))
+                TonalStatusChip(item.status.name.replace('_', ' '), item.status.tone())
+            }
+            if (showNeedsReview) {
+                TonalStatusChip(reviewHint ?: "Needs review", StatusTone.Attention)
+            }
+            Text(
+                listOfNotNull(
+                    item.category.ifBlank { null },
+                    item.venueName.ifBlank { null },
+                    item.eventName,
+                ).joinToString(" · ").ifBlank { "No venue linked" },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(item.amount.formatted(), style = MaterialTheme.typography.titleSmall)
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val billCount = item.bills.size.coerceAtLeast(item.linkedBillIds.size)
+                    if (billCount > 0) {
+                        Text(
+                            "$billCount bill${if (billCount == 1) "" else "s"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (item.requestedBy.isNotBlank()) {
+                        Text(
+                            "By ${item.requestedBy}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BillCard(
+    bill: FinanceBill,
+    modifier: Modifier = Modifier,
+    procurementTitle: String? = null,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.extraLarge,
+) {
+    Card(
+        modifier.fillMaxWidth(),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Row(
+            Modifier.padding(ConveneSpacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BillThumb(bill)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        bill.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TonalStatusChip(bill.status.name.replace('_', ' '), bill.status.tone())
+                }
+                Text(
+                    listOfNotNull(
+                        procurementTitle,
+                        bill.mimeType?.substringBefore('/')?.replaceFirstChar { it.uppercase() },
+                    ).joinToString(" · ").ifBlank { "Bill attachment" },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(bill.amount.formatted(), style = MaterialTheme.typography.titleSmall)
+                    }
+                    Text(
+                        if (bill.isOverdue) "Overdue" else "Due ${formatDay(bill.dueAt)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (bill.isOverdue) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BillThumb(bill: FinanceBill) {
+    val shape = RoundedCornerShape(16.dp)
+    if (bill.isImagePreviewable && !bill.downloadUrl.isNullOrBlank()) {
+        PresignedAsyncImage(
+            url = bill.downloadUrl,
+            contentDescription = bill.displayName,
+            modifier = Modifier
+                .size(72.dp)
+                .clip(shape),
+            contentScale = ContentScale.Crop,
+        )
+    } else {
+        Surface(
+            Modifier.size(72.dp),
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ) {
+            Column(
+                Modifier.fillMaxSize().padding(ConveneSpacing.sm),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    if (bill.isImagePreviewable) Icons.AutoMirrored.Filled.ReceiptLong else Icons.Default.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    bill.fileName.substringAfterLast('.', "").uppercase().ifBlank { "FILE" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+internal fun FinanceWorkflowStatus.tone(): StatusTone = when (this) {
+    FinanceWorkflowStatus.APPROVED -> StatusTone.Positive
+    FinanceWorkflowStatus.IN_REVIEW -> StatusTone.Attention
+    FinanceWorkflowStatus.REJECTED, FinanceWorkflowStatus.CANCELLED -> StatusTone.Critical
+    FinanceWorkflowStatus.DRAFT -> StatusTone.Neutral
+}
+
+internal fun BillStatus.tone(): StatusTone = when (this) {
+    BillStatus.APPROVED -> StatusTone.Positive
+    BillStatus.IN_REVIEW -> StatusTone.Attention
+    BillStatus.REJECTED, BillStatus.CANCELLED -> StatusTone.Critical
+    BillStatus.DRAFT -> StatusTone.Neutral
+}
+
+private fun matchesProcurementQuery(item: FinanceProcurement, query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return item.title.contains(q, ignoreCase = true) ||
+        item.venueName.contains(q, ignoreCase = true) ||
+        item.eventName.orEmpty().contains(q, ignoreCase = true) ||
+        item.category.contains(q, ignoreCase = true) ||
+        item.requestedBy.contains(q, ignoreCase = true)
+}
+
+private fun matchesBillQuery(bill: FinanceBill, query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return bill.displayName.contains(q, ignoreCase = true) ||
+        bill.fileName.contains(q, ignoreCase = true) ||
+        bill.billNumber.contains(q, ignoreCase = true) ||
+        bill.amount.formatted().contains(q, ignoreCase = true)
+}
+
+internal val verticalOrgChoices: List<Pair<OrgSlug, String>> =
+    OrgSlug.entries
+        .filter { it != OrgSlug.Finance }
+        .map { it to OrgCatalog.bySlug.getValue(it) }

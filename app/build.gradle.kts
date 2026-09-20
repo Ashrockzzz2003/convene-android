@@ -6,6 +6,15 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+import java.util.Properties
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     namespace = "com.ashapps.convene"
     compileSdk {
@@ -17,19 +26,65 @@ android {
         minSdk = 33
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "com.ashapps.convene.HiltTestRunner"
 
         // Live API by default. Instrumented tests override via TestApiFlagsModule.
         buildConfigField("boolean", "USE_MOCK_API", "false")
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/api/v1/\"")
+        // Hosted Cloud Run (see .agents/handoffs/hosted-backend.md).
+        // `local` flavor overrides for emulator → host bridge.
+        buildConfigField(
+            "String",
+            "API_BASE_URL",
+            "\"https://convene-api-u4i6xemyda-uc.a.run.app/api/v1/\"",
+        )
+        buildConfigField("boolean", "REWRITE_PRESIGNED_LOOPBACK", "false")
+    }
+
+    flavorDimensions += "backend"
+    productFlavors {
+        create("hosted") {
+            dimension = "backend"
+            isDefault = true
+            // Inherits hosted URL from defaultConfig.
+        }
+        create("local") {
+            dimension = "backend"
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"http://10.0.2.2:8080/api/v1/\"",
+            )
+            buildConfigField("boolean", "REWRITE_PRESIGNED_LOOPBACK", "true")
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val storePath = keystoreProperties.getProperty("storeFile")
+            if (!storePath.isNullOrBlank()) {
+                storeFile = file(storePath)
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
             optimization {
                 enable = true
+            }
+            // Package native .so symbol tables into the AAB for Play crash/ANR symbolication.
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
         }
     }

@@ -35,6 +35,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
+import com.ashapps.convene.data.model.StaffOrgRole
 import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.ui.components.ConveneCreateFab
 import com.ashapps.convene.ui.components.ConveneDetailScaffold
@@ -81,16 +82,15 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
         onBack = onBack,
         subtitle = "Directory",
         floatingActionButton = {
-            if (state.canWrite) {
-                ConveneCreateFab(
-                    onClick = {
-                        editing = null
-                        showEditor = true
-                    },
-                    contentDescription = "Add staff",
-                    icon = Icons.Default.Add,
-                )
-            }
+            ConveneCreateFab(
+                onClick = {
+                    editing = null
+                    showEditor = true
+                },
+                contentDescription = "Add staff",
+                icon = Icons.Default.Add,
+                enabled = state.canWrite,
+            )
         },
     ) { padding ->
         LazyColumn(
@@ -194,6 +194,7 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
                     }
                 },
                 canCreateGeneralAdmin = state.canCreateGeneralAdmin,
+                canAssignOrgAdmin = state.canAssignOrgAdmin,
             )
         }
     }
@@ -232,6 +233,11 @@ private fun StaffMemberCard(
             }
             if (member.isGeneralAdmin) {
                 TonalStatusChip("General admin", StatusTone.Critical)
+            } else {
+                TonalStatusChip(
+                    if (member.orgRole == StaffOrgRole.ADMIN) "Org admin" else "Org member",
+                    if (member.orgRole == StaffOrgRole.ADMIN) StatusTone.Attention else StatusTone.Neutral,
+                )
             }
             if (member.verticals.isNotEmpty()) {
                 FlowRow(
@@ -306,6 +312,7 @@ private fun Vertical?.tone(): StatusTone = when (this) {
     Vertical.TRANSPORT -> StatusTone.Info
     Vertical.ACCOMMODATION -> StatusTone.Positive
     Vertical.FINANCE -> StatusTone.Critical
+    Vertical.DESIGN -> StatusTone.Attention
     null -> StatusTone.Neutral
 }
 

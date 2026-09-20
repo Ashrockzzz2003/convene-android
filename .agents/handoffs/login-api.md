@@ -28,7 +28,7 @@ Backend must be running locally (Postgres often on **5433** in this setup).
 
 | Email | Password | Notes |
 | --- | --- | --- |
-| `admin@gmail.com` | `admin123` | Platform super admin. Password must be **8–32** characters. |
+| `admin@gmail.com` | `<seed-password>` | Platform super admin. Password must be **8–32** characters. |
 
 User must be **email-verified + active** (seeded admin already is).
 
@@ -59,7 +59,7 @@ Login sets:
 **Request**
 
 ```json
-{ "email": "admin@gmail.com", "password": "admin123" }
+{ "email": "admin@gmail.com", "password": "<seed-password>" }
 ```
 
 **Success `data`**
@@ -120,7 +120,7 @@ Use on cold start if cookie still valid.
 HDR=(-H 'Content-Type: application/json')
 BASE=http://localhost:8080/api/v1
 curl -sS -c /tmp/cj "${HDR[@]}" -X POST "$BASE/auth/login" \
-  -d '{"email":"admin@gmail.com","password":"admin123"}'
+  -d '{"email":"admin@gmail.com","password":"<seed-password>"}'
 curl -sS -b /tmp/cj "${HDR[@]}" "$BASE/auth/me"
 ```
 

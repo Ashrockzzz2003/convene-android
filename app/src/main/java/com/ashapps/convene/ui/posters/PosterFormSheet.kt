@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.PosterDraft
 import com.ashapps.convene.data.model.PosterType
 import com.ashapps.convene.data.model.Venue
@@ -32,6 +33,7 @@ import java.util.UUID
 fun PosterFormSheet(
     initial: PosterDraft? = null,
     venues: List<Venue> = emptyList(),
+    events: List<HubEventItem> = emptyList(),
     canPickVenue: Boolean = true,
     title: String = "New Poster",
     submitLabel: String = "Save poster",
@@ -50,6 +52,10 @@ fun PosterFormSheet(
         mutableStateOf(initial?.dueAt ?: (System.currentTimeMillis() + 3L * 86_400_000))
     }
     val lockVenueEvent = initial?.lockVenueEvent == true || !canPickVenue
+    val venueEvents = remember(events, venueId) {
+        if (venueId == null) emptyList()
+        else events.filter { it.event.venueId == venueId }
+    }
 
     FormSheetColumn {
         Text(title, style = MaterialTheme.typography.headlineSmall)
@@ -77,6 +83,8 @@ fun PosterFormSheet(
                     onClick = {
                         venueId = null
                         venueName = ""
+                        eventId = null
+                        eventName = ""
                     },
                     label = { Text("None") },
                 )
@@ -84,6 +92,10 @@ fun PosterFormSheet(
                     FilterChip(
                         selected = venueId == venue.id,
                         onClick = {
+                            if (venueId != venue.id) {
+                                eventId = null
+                                eventName = ""
+                            }
                             venueId = venue.id
                             venueName = venue.name
                         },
@@ -91,13 +103,41 @@ fun PosterFormSheet(
                     )
                 }
             }
-            OutlinedTextField(
-                eventName,
-                { eventName = it },
-                Modifier.fillMaxWidth(),
-                label = { Text("Event name (optional)") },
-                placeholder = { Text("Display only until event picker") },
-            )
+            Text("Event (optional)", style = MaterialTheme.typography.labelLarge)
+            if (venueId == null) {
+                Text(
+                    "Pick a venue to link an event",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (venueEvents.isEmpty()) {
+                Text(
+                    "No events for this venue",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                FilterChipRow {
+                    FilterChip(
+                        selected = eventId == null,
+                        onClick = {
+                            eventId = null
+                            eventName = ""
+                        },
+                        label = { Text("None") },
+                    )
+                    venueEvents.forEach { item ->
+                        FilterChip(
+                            selected = eventId == item.event.id,
+                            onClick = {
+                                eventId = item.event.id
+                                eventName = item.event.name
+                            },
+                            label = { Text(item.event.name) },
+                        )
+                    }
+                }
+            }
         }
         OutlinedTextField(
             designer,

@@ -13,35 +13,36 @@ Android client for **Convene** — conference operations (venues, events, transp
 - Kotlin 2.4 / AGP 9.4 / Compose BOM 2026.08 / Material 3
 - Navigation 3 (`NavDisplay` + per-tab back stacks)
 - Hilt + KSP
-- In-memory mocks (no real API yet)
+- Retrofit / OkHttp cookie session against `convene-platform`
 
-## What's Implemented
+## Backend flavors
 
-- Convene Material 3 theme and Hilt-backed session/authentication
-- Navigation 3 with retained back stacks for **Hub** · **Transport** · **Stay** · **Finance** · **PR**
-- Hub venue/event carousels, search, detail navigation, event check-in entries, and Staff directory
-- Cab administration, accommodation pools/rooms, procurements/bills, and poster review surfaces
-- Shared status, notification, staff-assignment, and review components
-- Deterministic in-memory mocks with UUIDs shared with the iOS app
+| Flavor | API base |
+| --- | --- |
+| **`hosted`** (default) | `https://convene-api-u4i6xemyda-uc.a.run.app/api/v1/` |
+| `local` | `http://10.0.2.2:8080/api/v1/` (emulator → host) |
 
-### Not yet wired
-- Real `convene-platform` API, RBAC, push, offline sync
+Seed login details stay out of this repo; ask a maintainer for the hosted demo password.
 
-## Mock credentials
+## Play Store assets
 
-- Any valid email and non-empty password signs in
-- `firsttime@example.com` → OTP challenge; code `123456`
+High-res launcher artwork for listing upload:
+
+- `store/play/ic_launcher_512.png` — 512×512 (Play Console app icon)
+- `store/play/ic_launcher_512_round.png` — circular preview
+
+The app uses adaptive icons (`mipmap-anydpi` + `drawable/ic_launcher_*`) matching the in-app dotted logo on Google Blue `#1A73E8`.
 
 ## Build / test / run (Pixel_9)
 
 ```bash
 export ANDROID_SERIAL=emulator-5554
 cd android/convene
-./gradlew :app:assembleDebug :app:testDebugUnitTest
-./gradlew :app:installDebug
+./gradlew :app:assembleHostedDebug :app:testHostedDebugUnitTest
+./gradlew :app:installHostedDebug
 adb shell am start -n com.ashapps.convene/.MainActivity
-adb shell pidof com.ashapps.convene
-./gradlew :app:connectedDebugAndroidTest
+# Local API instead:
+# ./gradlew :app:installLocalDebug
 ```
 
 ## Performance

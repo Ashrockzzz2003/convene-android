@@ -99,13 +99,19 @@ fun ReviewCommentCard(
     }
 }
 
+data class WorkflowTimelineEvent(
+    val title: String,
+    val detail: String? = null,
+    val timestamp: String? = null,
+)
+
 @Composable
 fun WorkflowTimeline(
-    events: List<Pair<String, String?>>,
+    events: List<WorkflowTimelineEvent>,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        events.asReversed().forEachIndexed { index, (title, detail) ->
+        events.asReversed().forEachIndexed { index, event ->
             Row(Modifier.fillMaxWidth()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
@@ -128,9 +134,12 @@ fun WorkflowTimeline(
                 }
                 Spacer(Modifier.width(ConveneSpacing.md))
                 Column(Modifier.padding(bottom = ConveneSpacing.md)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
-                    detail?.let {
+                    Text(event.title, style = MaterialTheme.typography.titleSmall)
+                    event.detail?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    event.timestamp?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

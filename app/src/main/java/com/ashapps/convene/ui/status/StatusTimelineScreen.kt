@@ -77,13 +77,12 @@ fun StatusTimelineEditorScreen(
         onBack = onBack,
         subtitle = type.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase),
         floatingActionButton = {
-            if (state.canWrite) {
-                ConveneCreateFab(
-                    onClick = { showAdd = true },
-                    contentDescription = "Add status",
-                    icon = Icons.Default.Add,
-                )
-            }
+            ConveneCreateFab(
+                onClick = { showAdd = true },
+                contentDescription = "Add status",
+                icon = Icons.Default.Add,
+                enabled = state.canWrite,
+            )
         },
     ) { padding ->
         LazyColumn(

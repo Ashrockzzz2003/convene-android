@@ -59,7 +59,8 @@ fun ReviewerChipsRow(
                     reviewer = reviewer,
                     onRemove = onRemovePending
                         ?.takeIf {
-                            reviewer.status == ApprovalDecisionStatus.PENDING &&
+                            reviewer.userId != UUID(0L, 0L) &&
+                                reviewer.status == ApprovalDecisionStatus.PENDING &&
                                 reviewer.kind.isOptionalLike
                         }
                         ?.let { cb -> { cb(reviewer.userId) } },

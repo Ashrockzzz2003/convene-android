@@ -10,6 +10,12 @@ import kotlinx.coroutines.sync.withLock
 interface EventService {
     suspend fun fetchEvents(): List<HubEventItem>
     suspend fun fetchEvent(id: UUID): HubEventItem
+    suspend fun createEvent(draft: EventDraft): HubEventItem
+    suspend fun updateEvent(id: UUID, draft: EventDraft): HubEventItem
+    suspend fun deleteEvent(id: UUID)
+    suspend fun addSpeaker(eventId: UUID, draft: EventSpeakerDraft): EventSpeaker
+    suspend fun updateSpeaker(eventId: UUID, speakerId: UUID, draft: EventSpeakerDraft): EventSpeaker
+    suspend fun removeSpeaker(eventId: UUID, speakerId: UUID)
     suspend fun fetchEntries(eventId: UUID): List<EventEntry>
     suspend fun fetchRegisteredAttendees(eventId: UUID): List<RegisteredAttendee>
     suspend fun addAdHocEntry(eventId: UUID, draft: EventEntryDraft, enteredBy: String): EventEntry
@@ -38,6 +44,95 @@ class MockEventService @Inject constructor() : EventService {
     )
     override suspend fun fetchEvents() = MockVenueService().fetchUpcomingEvents()
     override suspend fun fetchEvent(id: UUID) = fetchEvents().first { it.event.id == id }
+    override suspend fun createEvent(draft: EventDraft): HubEventItem = lock.withLock {
+        require(draft.name.isNotBlank()) { "Name is required." }
+        require(draft.endAt > draft.startAt) { "End must be after start." }
+        val venue = MockVenueCatalog.venues.firstOrNull { it.id == draft.venueId }
+            ?: error("Venue not found.")
+        val event = VenueEvent(
+            id = UUID.randomUUID(),
+            venueId = draft.venueId,
+            name = draft.name.trim(),
+            description = draft.description.trim(),
+            startTime = draft.startAt,
+            endTime = draft.endAt,
+            speakerCount = 0,
+            statusSummary = "Scheduled",
+        )
+        MockVenueCatalog.events += event
+        HubEventItem(event, venue.name)
+    }
+
+    override suspend fun updateEvent(id: UUID, draft: EventDraft): HubEventItem = lock.withLock {
+        require(draft.name.isNotBlank()) { "Name is required." }
+        require(draft.endAt > draft.startAt) { "End must be after start." }
+        val index = MockVenueCatalog.events.indexOfFirst { it.id == id }.also { check(it >= 0) }
+        val venue = MockVenueCatalog.venues.firstOrNull { it.id == draft.venueId }
+            ?: error("Venue not found.")
+        val existing = MockVenueCatalog.events[index]
+        val updated = existing.copy(
+            venueId = draft.venueId,
+            name = draft.name.trim(),
+            description = draft.description.trim(),
+            startTime = draft.startAt,
+            endTime = draft.endAt,
+        )
+        MockVenueCatalog.events[index] = updated
+        HubEventItem(updated, venue.name)
+    }
+
+    override suspend fun deleteEvent(id: UUID) = lock.withLock {
+        check(MockVenueCatalog.events.removeAll { it.id == id }) { "Event not found." }
+        entries.remove(id)
+        roster.remove(id)
+        Unit
+    }
+
+    override suspend fun addSpeaker(eventId: UUID, draft: EventSpeakerDraft): EventSpeaker = lock.withLock {
+        require(draft.name.isNotBlank()) { "Name is required." }
+        require(draft.email.contains('@')) { "Valid email is required." }
+        val index = MockVenueCatalog.events.indexOfFirst { it.id == eventId }.also { check(it >= 0) }
+        val event = MockVenueCatalog.events[index]
+        val speaker = EventSpeaker(
+            id = UUID.randomUUID(),
+            name = draft.name.trim(),
+            email = draft.email.trim().lowercase(),
+            title = draft.title.trim().ifBlank { null },
+        )
+        val speakers = event.speakers + speaker
+        MockVenueCatalog.events[index] = event.copy(speakers = speakers, speakerCount = speakers.size)
+        speaker
+    }
+
+    override suspend fun updateSpeaker(
+        eventId: UUID,
+        speakerId: UUID,
+        draft: EventSpeakerDraft,
+    ): EventSpeaker = lock.withLock {
+        require(draft.name.isNotBlank()) { "Name is required." }
+        require(draft.email.contains('@')) { "Valid email is required." }
+        val eventIndex = MockVenueCatalog.events.indexOfFirst { it.id == eventId }.also { check(it >= 0) }
+        val event = MockVenueCatalog.events[eventIndex]
+        val speakerIndex = event.speakers.indexOfFirst { it.id == speakerId }.also { check(it >= 0) }
+        val updated = event.speakers[speakerIndex].copy(
+            name = draft.name.trim(),
+            email = draft.email.trim().lowercase(),
+            title = draft.title.trim().ifBlank { null },
+        )
+        val speakers = event.speakers.toMutableList().also { it[speakerIndex] = updated }
+        MockVenueCatalog.events[eventIndex] = event.copy(speakers = speakers, speakerCount = speakers.size)
+        updated
+    }
+
+    override suspend fun removeSpeaker(eventId: UUID, speakerId: UUID) = lock.withLock {
+        val eventIndex = MockVenueCatalog.events.indexOfFirst { it.id == eventId }.also { check(it >= 0) }
+        val event = MockVenueCatalog.events[eventIndex]
+        val speakers = event.speakers.filterNot { it.id == speakerId }
+        check(speakers.size < event.speakers.size) { "Speaker not found." }
+        MockVenueCatalog.events[eventIndex] = event.copy(speakers = speakers, speakerCount = speakers.size)
+        Unit
+    }
+
     override suspend fun fetchEntries(eventId: UUID) = lock.withLock { entries[eventId].orEmpty().sortedByDescending { it.enteredAt } }
     override suspend fun fetchRegisteredAttendees(eventId: UUID) = lock.withLock {
         roster.getOrPut(eventId) {

@@ -3,7 +3,8 @@ package com.ashapps.convene.data.model
 import java.util.UUID
 
 enum class StaffCategory { COLLEGE_STAFF, STUDENT, OTHER }
-enum class Vertical { HALL, PR, FOOD, SPONSOR, TRANSPORT, ACCOMMODATION, FINANCE }
+enum class Vertical { HALL, PR, FOOD, SPONSOR, TRANSPORT, ACCOMMODATION, FINANCE, DESIGN }
+enum class StaffOrgRole { MEMBER, ADMIN }
 enum class WorkStatus { UPCOMING, ONGOING, AT_RISK, COMPLETED }
 
 data class StaffMember(
@@ -14,6 +15,8 @@ data class StaffMember(
     val category: StaffCategory,
     val verticals: Set<Vertical> = emptySet(),
     val isGeneralAdmin: Boolean = false,
+    /** Org role applied on create (`admin`|`member`). From API when listing. */
+    val orgRole: StaffOrgRole = StaffOrgRole.MEMBER,
 )
 
 data class StaffAssignment(

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.ui.components.DetailContentScaffold
+import com.ashapps.convene.ui.components.aclDimmed
 import com.ashapps.convene.ui.hub.HubViewModel
 import com.ashapps.convene.ui.hub.VenueCard
 import com.ashapps.convene.ui.theme.ConveneSpacing
@@ -42,10 +43,15 @@ fun AllVenuesScreen(
         title = "Hub › Venues",
         onBack = onBack,
         actions = {
-            if (canCreateVenue) {
-                IconButton(onClick = { showCreate = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Create venue")
-                }
+            IconButton(
+                onClick = { if (canCreateVenue) showCreate = true },
+                enabled = canCreateVenue,
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "Create venue",
+                    modifier = Modifier.aclDimmed(canCreateVenue),
+                )
             }
         },
     ) {

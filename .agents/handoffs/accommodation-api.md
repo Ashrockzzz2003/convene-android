@@ -23,7 +23,7 @@
 | Auth | Cookie `convene_session` |
 | Header | `Content-Type: application/json` always |
 
-Dev admin: `admin@gmail.com` / `admin123` (super). Bed-allot assignee must resolve via `guest_email` (autolink or provision).
+Dev admin: `admin@gmail.com` / `<seed-password>` (super). Bed-allot assignee must resolve via `guest_email` (autolink or provision).
 
 ---
 

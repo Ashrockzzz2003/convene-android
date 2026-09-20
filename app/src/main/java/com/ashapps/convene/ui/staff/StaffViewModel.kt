@@ -3,6 +3,7 @@ package com.ashapps.convene.ui.staff
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ashapps.convene.access.AccessRules.canStaffWriteAnywhere
+import com.ashapps.convene.access.AccessRules.isGeneral
 import com.ashapps.convene.access.AccessRules.isSuper
 import com.ashapps.convene.api.ApiException
 import com.ashapps.convene.data.model.StaffMember
@@ -23,6 +24,7 @@ data class StaffUiState(
     val loading: Boolean = true,
     val canWrite: Boolean = false,
     val canCreateGeneralAdmin: Boolean = false,
+    val canAssignOrgAdmin: Boolean = false,
     val errorMessage: String? = null,
 )
 
@@ -48,12 +50,14 @@ class StaffViewModel @Inject constructor(
         val user = session.currentUser.value
         val canWrite = user?.canStaffWriteAnywhere() == true
         val canCreateGeneralAdmin = user?.isSuper() == true
+        val canAssignOrgAdmin = user?.isSuper() == true || user?.isGeneral() == true
         try {
             _state.update {
                 it.copy(
                     members = service.listMembers(it.query),
                     canWrite = canWrite,
                     canCreateGeneralAdmin = canCreateGeneralAdmin,
+                    canAssignOrgAdmin = canAssignOrgAdmin,
                     loading = false,
                 )
             }
@@ -62,6 +66,7 @@ class StaffViewModel @Inject constructor(
                 it.copy(
                     canWrite = canWrite,
                     canCreateGeneralAdmin = canCreateGeneralAdmin,
+                    canAssignOrgAdmin = canAssignOrgAdmin,
                     loading = false,
                     errorMessage = error.failure.userMessage,
                 )
@@ -71,6 +76,7 @@ class StaffViewModel @Inject constructor(
                 it.copy(
                     canWrite = canWrite,
                     canCreateGeneralAdmin = canCreateGeneralAdmin,
+                    canAssignOrgAdmin = canAssignOrgAdmin,
                     loading = false,
                     errorMessage = "Couldn’t load staff directory.",
                 )

@@ -1,8 +1,12 @@
 package com.ashapps.convene.access
 
+import com.ashapps.convene.data.model.ApprovalDecisionStatus
+import com.ashapps.convene.data.model.ApprovalReviewer
 import com.ashapps.convene.data.model.OrgMembership
 import com.ashapps.convene.data.model.User
+import com.ashapps.convene.data.remote.OrgCatalog
 import com.ashapps.convene.navigation.MainTab
+import java.util.UUID
 
 /**
  * UX-only ACL mirror of backend `config/acl/roles.yaml`.
@@ -138,6 +142,9 @@ object AccessRules {
 
     fun User.canVenueWrite(): Boolean = isSuper() || isGeneral()
 
+    /** Create/edit events on hall venues — hall admin or general/super. */
+    fun User.canEventWrite(): Boolean = can(Perm.EVENT_WRITE, orgIdFor(OrgSlug.Hall))
+
     fun User.canStaffRead(orgId: String?): Boolean = can(Perm.STAFF_READ, orgId)
 
     fun User.canStaffWrite(orgId: String?): Boolean = can(Perm.STAFF_WRITE, orgId)
@@ -152,6 +159,39 @@ object AccessRules {
 
     fun User.canApproveProcurement(orgId: String): Boolean =
         can(Perm.PROCUREMENT_APPROVE, orgId)
+
+    /**
+     * Mirrors backend RecordDecision / open-slot rules for the current pending
+     * mandatory stage (or a pending optional chip assigned to this user).
+     */
+    fun User.canActOnFinanceReview(reviewers: List<ApprovalReviewer>): Boolean {
+        if (isSuper() || isGeneral()) return true
+        val uid = id
+        if (reviewers.any {
+                it.userId.toString() == uid &&
+                    it.kind.isOptionalLike &&
+                    it.status == ApprovalDecisionStatus.PENDING
+            }
+        ) {
+            return true
+        }
+        val current = reviewers
+            .filter {
+                it.kind.isMandatoryLike &&
+                    it.status == ApprovalDecisionStatus.PENDING
+            }
+            .minByOrNull { it.stage ?: Int.MAX_VALUE }
+            ?: return false
+        val openSlot = current.userId == OPEN_SLOT_USER_ID
+        if (!openSlot) return current.userId.toString() == uid
+        val stageOrgId = current.orgSlug
+            ?.let { OrgSlug.fromApi(it) }
+            ?.let { OrgCatalog.bySlug[it] }
+        return stageOrgId != null && canApproveProcurement(stageOrgId)
+    }
+
+    /** Sentinel used when API omits `user_id` on an open-slot reviewer chip. */
+    val OPEN_SLOT_USER_ID: UUID = UUID(0L, 0L)
 
     fun User.canReviewPoster(orgId: String): Boolean =
         can(Perm.POSTER_REVIEW, orgId)

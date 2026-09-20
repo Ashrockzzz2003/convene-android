@@ -32,6 +32,12 @@ fun OpsSection(
     entryCount: Int = 0,
     onPosters: (() -> Unit)? = null,
     onProposePoster: (() -> Unit)? = null,
+    statusEnabled: Boolean = true,
+    notifyEnabled: Boolean = true,
+    staffEnabled: Boolean = true,
+    entriesEnabled: Boolean = true,
+    postersEnabled: Boolean = true,
+    proposePosterEnabled: Boolean = true,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm)) {
         DetailSectionLabel("Ops")
@@ -39,46 +45,60 @@ fun OpsSection(
             if (onProposePoster != null) {
                 OpsRow(
                     title = "Propose poster",
-                    supporting = "Start a PR artwork request",
+                    supporting = if (proposePosterEnabled) {
+                        "Start a PR artwork request"
+                    } else {
+                        "Not available for your role"
+                    },
                     icon = Icons.Outlined.Campaign,
                     onClick = onProposePoster,
+                    enabled = proposePosterEnabled,
                 )
             }
             if (onPosters != null) {
                 OpsRow(
                     title = "Posters",
-                    supporting = "Artwork for this place",
+                    supporting = if (postersEnabled) "Artwork for this place" else "Not available for your role",
                     icon = Icons.Outlined.Groups,
                     onClick = onPosters,
+                    enabled = postersEnabled,
                 )
             }
             if (onEntries != null) {
                 OpsRow(
                     title = "Entries",
-                    supporting = "$entryCount checked in",
+                    supporting = if (entriesEnabled) {
+                        "$entryCount checked in"
+                    } else {
+                        "Not available for your role"
+                    },
                     icon = Icons.Outlined.HowToReg,
                     onClick = onEntries,
+                    enabled = entriesEnabled,
                 )
             }
             if (onStaff != null) {
                 OpsRow(
                     title = "Staff assignments",
-                    supporting = "Who is on this",
+                    supporting = if (staffEnabled) "Who is on this" else "Not available for your role",
                     icon = Icons.Outlined.Groups,
                     onClick = onStaff,
+                    enabled = staffEnabled,
                 )
             }
             OpsRow(
                 title = "Status updates",
-                supporting = "Timeline & notes",
+                supporting = if (statusEnabled) "Timeline & notes" else "Not available for your role",
                 icon = Icons.Outlined.Timeline,
                 onClick = onStatus,
+                enabled = statusEnabled,
             )
             OpsRow(
                 title = "Notify",
-                supporting = "Message involved staff",
+                supporting = if (notifyEnabled) "Message involved staff" else "Not available for your role",
                 icon = Icons.Outlined.Campaign,
                 onClick = onNotify,
+                enabled = notifyEnabled,
             )
         }
     }
@@ -90,11 +110,13 @@ private fun OpsRow(
     supporting: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .aclDimmed(enabled)
+            .clickable(enabled = enabled, onClick = onClick),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -105,8 +127,16 @@ private fun OpsRow(
         ) {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                contentColor = if (enabled) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             ) {
                 Icon(
                     imageVector = icon,

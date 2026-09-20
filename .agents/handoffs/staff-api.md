@@ -49,14 +49,15 @@
 ```json
 {
   "name": "Meera S.",
-  "email": "meera@amrita.edu",
+  "email": "meera@example.com",
   "phone": "+91…",
   "org_ids": ["0198c2d1-0000-7000-8000-000000000001"],
+  "org_role": "member",
   "is_general_admin": false
 }
 ```
 
-Uses shared **EnsureVerifiedUser** (same as cab desk / bed allot / speakers): creates verified account + random password if email unknown. Returns `provisional_password` only when newly provisioned. Attaches **member** role on each `org_id`. Vertical admin omitting `org_ids` attaches to all orgs they can write.
+Uses shared **EnsureVerifiedUser** (same as cab desk / bed allot / speakers): creates verified account + random password if email unknown. Returns `provisional_password` only when newly provisioned. Attaches **`org_role`** (`admin`|`member`, default `member`) on each `org_id`. Assigning `admin` requires platform or general admin. Vertical admin omitting `org_ids` attaches to all orgs they can write.
 
 **`is_general_admin: true`** — **platform super admin only**. Grants PLATFORM `general_admin` role; `org_ids` optional.
 

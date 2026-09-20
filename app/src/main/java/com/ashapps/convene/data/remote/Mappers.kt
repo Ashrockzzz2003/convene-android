@@ -13,7 +13,14 @@ import com.ashapps.convene.data.model.CabTask
 import com.ashapps.convene.data.model.EntryKind
 import com.ashapps.convene.data.model.EventEntry
 import com.ashapps.convene.data.model.EventSpeaker
+import com.ashapps.convene.data.model.FinanceBill
+import com.ashapps.convene.data.model.FinanceComment
+import com.ashapps.convene.data.model.FinanceProcurement
+import com.ashapps.convene.data.model.FinanceTimelineEvent
+import com.ashapps.convene.data.model.FinanceWorkflowStatus
+import com.ashapps.convene.data.model.BillStatus
 import com.ashapps.convene.data.model.HubEventItem
+import com.ashapps.convene.data.model.Money
 import com.ashapps.convene.data.model.OrgMembership
 import com.ashapps.convene.data.model.PickupLocation
 import com.ashapps.convene.data.model.Poster
@@ -33,6 +40,7 @@ import com.ashapps.convene.data.model.StaffAllotment
 import com.ashapps.convene.data.model.StaffAssignment
 import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
+import com.ashapps.convene.data.model.StaffOrgRole
 import com.ashapps.convene.data.model.StatusCategory
 import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.data.model.StatusSeverity
@@ -106,6 +114,10 @@ fun ApiStaffUserDto.toStaffMember(): StaffMember =
         category = inferStaffCategory(email),
         verticals = orgs.mapNotNull { it.orgSlug.toVerticalOrNull() }.toSet(),
         isGeneralAdmin = isGeneralAdmin,
+        orgRole = orgs.mapNotNull { it.role.toStaffOrgRoleOrNull() }
+            .distinct()
+            .singleOrNull()
+            ?: StaffOrgRole.MEMBER,
     )
 
 /** Client heuristic until the staff API stores category. */
@@ -132,7 +144,19 @@ fun String.toVerticalOrNull(): Vertical? = when (lowercase()) {
     "transport" -> Vertical.TRANSPORT
     "accommodation" -> Vertical.ACCOMMODATION
     "finance" -> Vertical.FINANCE
+    "design" -> Vertical.DESIGN
     else -> null
+}
+
+fun String?.toStaffOrgRoleOrNull(): StaffOrgRole? = when (this?.trim()?.lowercase()) {
+    "admin" -> StaffOrgRole.ADMIN
+    "member" -> StaffOrgRole.MEMBER
+    else -> null
+}
+
+fun StaffOrgRole.toApiValue(): String = when (this) {
+    StaffOrgRole.ADMIN -> "admin"
+    StaffOrgRole.MEMBER -> "member"
 }
 
 fun Vertical.toOrgSlug(): com.ashapps.convene.access.AccessRules.OrgSlug? = when (this) {
@@ -143,6 +167,7 @@ fun Vertical.toOrgSlug(): com.ashapps.convene.access.AccessRules.OrgSlug? = when
     Vertical.TRANSPORT -> com.ashapps.convene.access.AccessRules.OrgSlug.Transport
     Vertical.ACCOMMODATION -> com.ashapps.convene.access.AccessRules.OrgSlug.Accommodation
     Vertical.FINANCE -> com.ashapps.convene.access.AccessRules.OrgSlug.Finance
+    Vertical.DESIGN -> com.ashapps.convene.access.AccessRules.OrgSlug.Design
 }
 
 fun WorkStatus.toApiValue(): String = when (this) {
@@ -435,10 +460,13 @@ fun String?.toApprovalDecisionStatus(): ApprovalDecisionStatus = when (this?.upp
     else -> ApprovalDecisionStatus.PENDING
 }
 
-fun ApiApprovalReviewerDto.toApprovalReviewer(): ApprovalReviewer =
-    ApprovalReviewer(
-        userId = UUID.fromString(userId),
-        name = name.orEmpty(),
+fun ApiApprovalReviewerDto.toApprovalReviewer(): ApprovalReviewer {
+    val resolvedName = name?.takeIf { it.isNotBlank() }
+        ?: listOfNotNull(orgSlug, roleName).joinToString(" · ").ifBlank { "Open slot" }
+    return ApprovalReviewer(
+        userId = userId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: com.ashapps.convene.access.AccessRules.OPEN_SLOT_USER_ID,
+        name = resolvedName,
         kind = kind.toApprovalReviewerKind(),
         status = status.toApprovalDecisionStatus(),
         reason = reason,
@@ -447,6 +475,7 @@ fun ApiApprovalReviewerDto.toApprovalReviewer(): ApprovalReviewer =
         roleName = roleName,
         stage = stage,
     )
+}
 
 fun ApiApprovalReviewSummaryDto.toApprovalReviewSummary(): ApprovalReviewSummary =
     ApprovalReviewSummary(
@@ -554,5 +583,84 @@ fun ApiPosterDto.toPoster(): Poster {
         reviewers = reviewers.map { it.toApprovalReviewer() },
         reviewSummary = reviewSummary?.toApprovalReviewSummary(),
         updatedAt = parseApiInstantMillis(updatedAt ?: createdAt),
+    )
+}
+
+fun String?.toFinanceWorkflowStatus(): FinanceWorkflowStatus = when (this?.uppercase()) {
+    "IN_REVIEW", "PENDING_APPROVAL" -> FinanceWorkflowStatus.IN_REVIEW
+    "APPROVED" -> FinanceWorkflowStatus.APPROVED
+    "REJECTED" -> FinanceWorkflowStatus.REJECTED
+    "CANCELLED" -> FinanceWorkflowStatus.CANCELLED
+    else -> FinanceWorkflowStatus.DRAFT
+}
+
+fun String?.toBillStatus(): BillStatus = when (this?.uppercase()) {
+    "IN_REVIEW", "SUBMITTED" -> BillStatus.IN_REVIEW
+    "APPROVED", "PAID" -> BillStatus.APPROVED
+    "REJECTED" -> BillStatus.REJECTED
+    "CANCELLED" -> BillStatus.CANCELLED
+    else -> BillStatus.DRAFT
+}
+
+fun ApiProcurementCommentDto.toFinanceComment(): FinanceComment =
+    FinanceComment(
+        id = runCatching { UUID.fromString(id) }.getOrElse { UUID.randomUUID() },
+        authorName = authorName.orEmpty().ifBlank { "Someone" },
+        body = body,
+        createdAt = parseApiInstantMillis(createdAt),
+    )
+
+fun ApiProcurementTimelineDto.toFinanceTimelineEvent(): FinanceTimelineEvent =
+    FinanceTimelineEvent(
+        id = runCatching { UUID.fromString(id) }.getOrElse { UUID.randomUUID() },
+        title = message.ifBlank { kind.orEmpty() },
+        detail = detail,
+        occurredAt = parseApiInstantMillis(occurredAt),
+    )
+
+fun ApiProcurementBillDto.toFinanceBill(): FinanceBill =
+    FinanceBill(
+        id = UUID.fromString(id),
+        procurementId = procurementId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        billNumber = fileName.orEmpty(),
+        fileName = fileName.orEmpty(),
+        mimeType = fileType,
+        vendorName = "",
+        amount = Money.fromCents(amountCents),
+        status = status.toBillStatus(),
+        downloadUrl = downloadUrl,
+        expiresAt = expiresAt?.let { parseExpiresAtMillis(it) },
+        issuedAt = parseApiInstantMillis(createdAt),
+        dueAt = parseApiInstantMillis(updatedAt ?: createdAt),
+        reviewers = reviewers.map { it.toApprovalReviewer() },
+        reviewSummary = reviewSummary?.toApprovalReviewSummary(),
+    )
+
+fun ApiProcurementDto.toFinanceProcurement(): FinanceProcurement {
+    val mappedBills = bills.map { it.toFinanceBill() }
+    val verticalSlug = verticalOrgId?.let { OrgCatalog.byOrgId[it]?.apiValue }.orEmpty()
+    return FinanceProcurement(
+        id = UUID.fromString(id),
+        title = title,
+        purpose = description.orEmpty(),
+        verticalOrgId = verticalOrgId,
+        orgId = orgId,
+        category = verticalSlug.replaceFirstChar { it.uppercase() }.ifBlank { "Procurement" },
+        venueId = venueId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        eventId = eventId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        venueName = venueName.orEmpty(),
+        eventName = eventName,
+        requestedBy = requestedByName.orEmpty(),
+        requestedByUserId = requestedByUserId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        vendorName = "",
+        amount = Money.fromCents(amountCents),
+        status = status.toFinanceWorkflowStatus(),
+        rejectionReason = rejectionReason,
+        comments = comments.map { it.toFinanceComment() },
+        timeline = timeline.map { it.toFinanceTimelineEvent() },
+        linkedBillIds = mappedBills.map { it.id },
+        bills = mappedBills,
+        reviewers = reviewers.map { it.toApprovalReviewer() },
+        reviewSummary = reviewSummary?.toApprovalReviewSummary(),
     )
 }

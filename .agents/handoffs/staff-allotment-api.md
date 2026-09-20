@@ -32,7 +32,7 @@ Same as login / venue:
 | food | `0198c2d1-0000-7000-8000-000000000007` |
 | … | see [venue-api.md](venue-api.md) |
 
-Dev admin: `admin@gmail.com` / `admin123` (platform admin). For create, seed admin as food `org_member` if missing (see smoke section).
+Dev admin: `admin@gmail.com` / `<seed-password>` (platform admin). For create, seed admin as food `org_member` if missing (see smoke section).
 
 ---
 

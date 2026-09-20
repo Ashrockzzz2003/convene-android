@@ -35,8 +35,15 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideCookieJar(persist: PrefsCookiePersist): SessionCookieJar =
-        SessionCookieJar(allowSecureOverHttp = true, persist = persist)
+    fun provideCookieJar(
+        persist: PrefsCookiePersist,
+        @ApiBaseUrl baseUrl: String,
+    ): SessionCookieJar {
+        // Local cleartext API needs Secure cookies accepted over HTTP.
+        // Hosted Cloud Run uses HTTPS + Secure; SameSite=None — normal jar rules.
+        val allowSecureOverHttp = !baseUrl.startsWith("https://", ignoreCase = true)
+        return SessionCookieJar(allowSecureOverHttp = allowSecureOverHttp, persist = persist)
+    }
 
     @Provides
     @Singleton
@@ -144,4 +151,9 @@ object NetworkModule {
     @Singleton
     fun providePosterApi(retrofit: Retrofit): PosterApi =
         retrofit.create(PosterApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideProcurementApi(retrofit: Retrofit): ProcurementApi =
+        retrofit.create(ProcurementApi::class.java)
 }

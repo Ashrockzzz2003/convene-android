@@ -208,10 +208,40 @@ interface EventApi {
         @Body body: CreateEventRequest,
     ): Response<ApiEnvelope<ApiEventDto>>
 
+    @PATCH("event/{id}")
+    suspend fun update(
+        @Path("id") id: String,
+        @Body body: PatchEventRequest,
+    ): Response<ApiEnvelope<ApiEventDto>>
+
+    @retrofit2.http.DELETE("event/{id}")
+    suspend fun delete(
+        @Path("id") id: String,
+    ): Response<ApiEnvelope<DeleteResultData>>
+
     @GET("event/{id}/speaker")
     suspend fun listSpeakers(
         @Path("id") eventId: String,
     ): Response<ApiEnvelope<EventSpeakerListData>>
+
+    @POST("event/{id}/speaker")
+    suspend fun createSpeaker(
+        @Path("id") eventId: String,
+        @Body body: CreateSpeakerRequest,
+    ): Response<ApiEnvelope<ApiEventSpeakerDto>>
+
+    @PATCH("event/{id}/speaker/{speakerId}")
+    suspend fun updateSpeaker(
+        @Path("id") eventId: String,
+        @Path("speakerId") speakerId: String,
+        @Body body: PatchSpeakerRequest,
+    ): Response<ApiEnvelope<ApiEventSpeakerDto>>
+
+    @retrofit2.http.DELETE("event/{id}/speaker/{speakerId}")
+    suspend fun deleteSpeaker(
+        @Path("id") eventId: String,
+        @Path("speakerId") speakerId: String,
+    ): Response<ApiEnvelope<DeleteResultData>>
 
     @GET("event/{id}/registration")
     suspend fun listRegistrations(
@@ -359,5 +389,90 @@ interface PosterApi {
         @Path("id") id: String,
         @Path("userId") userId: String,
     ): Response<ApiEnvelope<ApiPosterDto>>
+}
+
+interface ProcurementApi {
+    @GET("procurement")
+    suspend fun list(): Response<ApiEnvelope<List<ApiProcurementDto>>>
+
+    @POST("procurement")
+    suspend fun create(@Body body: CreateProcurementRequest): Response<ApiEnvelope<ApiProcurementDto>>
+
+    @GET("procurement/{id}")
+    suspend fun get(@Path("id") id: String): Response<ApiEnvelope<ApiProcurementDto>>
+
+    @PATCH("procurement/{id}")
+    suspend fun update(
+        @Path("id") id: String,
+        @Body body: PatchProcurementRequest,
+    ): Response<ApiEnvelope<ApiProcurementDto>>
+
+    @POST("procurement/{id}/submit")
+    suspend fun submit(
+        @Path("id") id: String,
+        @Body body: SubmitProcurementRequest,
+    ): Response<ApiEnvelope<ApiProcurementDto>>
+
+    @POST("procurement/{id}/approve")
+    suspend fun approve(@Path("id") id: String): Response<ApiEnvelope<ApiProcurementDto>>
+
+    @POST("procurement/{id}/reject")
+    suspend fun reject(
+        @Path("id") id: String,
+        @Body body: RejectPosterRequest,
+    ): Response<ApiEnvelope<ApiProcurementDto>>
+
+    @POST("procurement/{id}/cancel")
+    suspend fun cancel(@Path("id") id: String): Response<ApiEnvelope<ApiProcurementDto>>
+
+    @GET("procurement/{id}/comment")
+    suspend fun listComments(@Path("id") id: String): Response<ApiEnvelope<List<ApiProcurementCommentDto>>>
+
+    @POST("procurement/{id}/comment")
+    suspend fun addComment(
+        @Path("id") id: String,
+        @Body body: PosterCommentRequest,
+    ): Response<ApiEnvelope<ApiProcurementCommentDto>>
+
+    @retrofit2.http.DELETE("procurement/{id}/comment/{commentId}")
+    suspend fun deleteComment(
+        @Path("id") id: String,
+        @Path("commentId") commentId: String,
+    ): Response<ApiEnvelope<DeleteResultData>>
+
+    @GET("procurement/{id}/timeline")
+    suspend fun timeline(@Path("id") id: String): Response<ApiEnvelope<List<ApiProcurementTimelineDto>>>
+
+    @GET("procurement/{id}/bills")
+    suspend fun listBills(@Path("id") id: String): Response<ApiEnvelope<List<ApiProcurementBillDto>>>
+
+    @Multipart
+    @POST("procurement/{id}/bills")
+    suspend fun uploadBill(
+        @Path("id") id: String,
+        @Part file: MultipartBody.Part,
+        @Part("amount_cents") amountCents: RequestBody? = null,
+    ): Response<ApiEnvelope<ApiProcurementBillDto>>
+
+    @GET("procurement/bill/{billId}")
+    suspend fun getBill(@Path("billId") billId: String): Response<ApiEnvelope<ApiProcurementBillDto>>
+
+    @POST("procurement/bill/{billId}/submit")
+    suspend fun submitBill(
+        @Path("billId") billId: String,
+        @Body body: SubmitProcurementRequest,
+    ): Response<ApiEnvelope<ApiProcurementBillDto>>
+
+    @POST("procurement/bill/{billId}/approve")
+    suspend fun approveBill(@Path("billId") billId: String): Response<ApiEnvelope<ApiProcurementBillDto>>
+
+    @POST("procurement/bill/{billId}/reject")
+    suspend fun rejectBill(
+        @Path("billId") billId: String,
+        @Body body: RejectPosterRequest,
+    ): Response<ApiEnvelope<ApiProcurementBillDto>>
+
+    @retrofit2.http.DELETE("procurement/bill/{billId}")
+    suspend fun deleteBill(@Path("billId") billId: String): Response<ApiEnvelope<DeleteResultData>>
 }
 
