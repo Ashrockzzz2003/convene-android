@@ -11,7 +11,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +63,7 @@ fun AllVenuesScreen(
         }
     }
     if (showCreate) {
-        ModalBottomSheet(onDismissRequest = { showCreate = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showCreate = false }) {
             VenueFormSheet(
                 isSaving = state.saving,
                 errorMessage = state.saveError,

@@ -7,16 +7,31 @@ enum class Vertical { HALL, PR, FOOD, SPONSOR, TRANSPORT, ACCOMMODATION, FINANCE
 enum class StaffOrgRole { MEMBER, ADMIN }
 enum class WorkStatus { UPCOMING, ONGOING, AT_RISK, COMPLETED }
 
+/** One org membership with its own role (admin|member). */
+data class StaffOrgMembership(
+    val vertical: Vertical,
+    val role: StaffOrgRole = StaffOrgRole.MEMBER,
+)
+
 data class StaffMember(
     val id: UUID = UUID.randomUUID(),
     val name: String,
     val email: String,
     val phone: String? = null,
     val category: StaffCategory,
-    val verticals: Set<Vertical> = emptySet(),
+    val memberships: List<StaffOrgMembership> = emptyList(),
     val isGeneralAdmin: Boolean = false,
-    /** Org role applied on create (`admin`|`member`). From API when listing. */
-    val orgRole: StaffOrgRole = StaffOrgRole.MEMBER,
+) {
+    val verticals: Set<Vertical>
+        get() = memberships.map { it.vertical }.toSet()
+
+    fun roleFor(vertical: Vertical): StaffOrgRole =
+        memberships.firstOrNull { it.vertical == vertical }?.role ?: StaffOrgRole.MEMBER
+}
+
+/** Result of create/update; provisional password only when the API provisioned a new account. */
+data class StaffSaveResult(
+    val provisionalPassword: String? = null,
 )
 
 data class StaffAssignment(

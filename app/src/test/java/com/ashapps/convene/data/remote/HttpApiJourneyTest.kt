@@ -24,6 +24,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -778,47 +779,73 @@ class HttpApiJourneyTest {
                 "role":"member"}],"provisional_password":"temp"},"error":null}""",
             ),
         )
-        service.saveMember(
+        val createResult = service.saveMember(
             com.ashapps.convene.data.model.StaffMember(
                 name = "New Staff",
-                email = "new@example.com",
+                email = "New@Example.com",
                 phone = "+91111",
                 category = com.ashapps.convene.data.model.StaffCategory.OTHER,
-                verticals = setOf(com.ashapps.convene.data.model.Vertical.HALL),
+                memberships = listOf(
+                    com.ashapps.convene.data.model.StaffOrgMembership(
+                        com.ashapps.convene.data.model.Vertical.HALL,
+                    ),
+                ),
             ),
         )
+        assertEquals("temp", createResult.provisionalPassword)
         assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
         val createReq = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("POST", createReq.method)
         val createBody = createReq.body.readUtf8()
         assertTrue(createBody.contains("new@example.com"))
+        assertTrue(createBody.contains("+91111"))
         assertTrue(createBody.contains(hallOrg))
+        assertTrue(createBody.contains("\"org_role\":\"member\""))
 
         server.enqueue(
             MockResponse().setBody(
                 """{"data":{"id":"$userId","name":"E2E Staff","email":"staff@example.com",
-                "state":"active","orgs":[]},"error":null}""",
+                "state":"active","orgs":[{"org_id":"$hallOrg","org_slug":"hall","role":"member"}]},
+                "error":null}""",
+            ),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$userId","name":"E2E Staff","email":"staff@example.com",
+                "state":"active","orgs":[{"org_id":"$hallOrg","org_slug":"hall","role":"member"}]},
+                "error":null}""",
             ),
         )
         server.enqueue(
             MockResponse().setBody(
                 """{"data":{"id":"$userId","name":"Renamed Staff","email":"staff@example.com",
-                "phone":"+92222","state":"active","orgs":[]},"error":null}""",
+                "phone":"+92222","state":"active","orgs":[{"org_id":"$hallOrg","org_slug":"hall",
+                "role":"member"}]},"error":null}""",
             ),
         )
-        service.saveMember(
+        val patchResult = service.saveMember(
             com.ashapps.convene.data.model.StaffMember(
                 id = java.util.UUID.fromString(userId),
                 name = "Renamed Staff",
                 email = "staff@example.com",
                 phone = "+92222",
                 category = com.ashapps.convene.data.model.StaffCategory.OTHER,
+                memberships = listOf(
+                    com.ashapps.convene.data.model.StaffOrgMembership(
+                        com.ashapps.convene.data.model.Vertical.HALL,
+                    ),
+                ),
             ),
         )
+        assertNull(patchResult.provisionalPassword)
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
         assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
         val patchReq = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("PATCH", patchReq.method)
-        assertTrue(patchReq.body.readUtf8().contains("Renamed Staff"))
+        val patchBody = patchReq.body.readUtf8()
+        assertTrue(patchBody.contains("Renamed Staff"))
+        assertTrue(patchBody.contains("+92222"))
+        assertFalse(patchBody.contains("staff@example.com"))
 
         server.enqueue(MockResponse().setBody("""{"data":{"deleted":true},"error":null}"""))
         service.deleteMember(java.util.UUID.fromString(userId))

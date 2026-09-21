@@ -26,7 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -54,6 +54,7 @@ import com.ashapps.convene.data.model.FinanceWorkflowStatus
 import com.ashapps.convene.data.remote.OrgCatalog
 import com.ashapps.convene.ui.components.ConveneCreateFab
 import com.ashapps.convene.ui.components.ConveneRootScaffold
+import com.ashapps.convene.ui.components.DeskChromeActions
 import com.ashapps.convene.ui.components.DetailHeroCard
 import com.ashapps.convene.ui.components.DetailHeroHeader
 import com.ashapps.convene.ui.components.DetailMetricRow
@@ -91,6 +92,8 @@ fun FinanceHomeScreen(
     onProcurement: (UUID) -> Unit,
     onBill: (UUID) -> Unit,
     viewModel: FinanceViewModel = hiltViewModel(),
+    onStaff: (() -> Unit)? = null,
+    onAccount: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(0) }
@@ -132,6 +135,7 @@ fun FinanceHomeScreen(
     ConveneRootScaffold(
         title = "Finance",
         subtitle = if (tab == 0) "Procurements" else "Bills",
+        actions = { DeskChromeActions(onStaff = onStaff, onAccount = onAccount) },
         floatingActionButton = {
             if (tab == 0) {
                 ConveneCreateFab(
@@ -279,7 +283,7 @@ fun FinanceHomeScreen(
         }
     }
     if (showCreate) {
-        ModalBottomSheet(onDismissRequest = { showCreate = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showCreate = false }) {
             ProcurementFormSheet(
                 venues = state.venues,
                 events = state.events,

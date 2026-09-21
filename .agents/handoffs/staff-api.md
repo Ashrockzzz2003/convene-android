@@ -59,6 +59,8 @@
 
 Uses shared **EnsureVerifiedUser** (same as cab desk / bed allot / speakers): creates verified account + random password if email unknown. Returns `provisional_password` only when newly provisioned. Attaches **`org_role`** (`admin`|`member`, default `member`) on each `org_id`. Assigning `admin` requires platform or general admin. Vertical admin omitting `org_ids` attaches to all orgs they can write.
 
+**Mixed org+role combos:** one create applies a single `org_role` to all listed `org_ids`. Android groups memberships by role and issues one create per role (same email) so a person can be Hall **admin** and Transport **member**.
+
 **`is_general_admin: true`** — **platform super admin only**. Grants PLATFORM `general_admin` role; `org_ids` optional.
 
 ### List envelope
@@ -72,6 +74,10 @@ Uses shared **EnsureVerifiedUser** (same as cab desk / bed allot / speakers): cr
 ```json
 { "name": "…", "phone": "…", "add_org_ids": ["…"], "remove_org_ids": ["…"] }
 ```
+
+Email is **immutable** after create (Android locks the field on edit).
+
+Create responses may include `provisional_password` when EnsureVerifiedUser provisions a new account — surface once in UI (same pattern as cab / bed allot).
 
 ### Delete
 
@@ -87,7 +93,7 @@ Uses shared **EnsureVerifiedUser** (same as cab desk / bed allot / speakers): cr
 | `id` | `id` |
 | `name` / `email` / `phone` | same |
 | `category` | default `OTHER` (not stored yet) |
-| `verticals` | `orgs[].org_slug` → `Vertical` enum |
+| `verticals` / `memberships` | `orgs[].org_slug` + `orgs[].role` → `StaffOrgMembership` |
 
 Assignee picker: `GET /staff?org_id={allotmentOrgId}` instead of fake self-only list.
 

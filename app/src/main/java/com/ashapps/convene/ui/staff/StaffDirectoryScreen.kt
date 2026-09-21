@@ -16,12 +16,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -179,7 +181,9 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
         }
     }
     if (showEditor && state.canWrite) {
-        ModalBottomSheet(onDismissRequest = { showEditor = false }) {
+        ConveneModalBottomSheet(
+            onDismissRequest = { showEditor = false },
+        ) {
             StaffEditorSheet(
                 editing,
                 { showEditor = false },
@@ -195,8 +199,23 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
                 },
                 canCreateGeneralAdmin = state.canCreateGeneralAdmin,
                 canAssignOrgAdmin = state.canAssignOrgAdmin,
+                writableVerticals = state.writableVerticals,
             )
         }
+    }
+    state.provisionalPassword?.let { password ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissProvisionalPassword,
+            title = { Text("Account created") },
+            text = {
+                Text(
+                    "Share this one-time password with the new staff member — it won’t be shown again.\n\n$password",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissProvisionalPassword) { Text("Got it") }
+            },
+        )
     }
 }
 
@@ -228,27 +247,40 @@ private fun StaffMemberCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    member.phone?.takeIf { it.isNotBlank() }?.let { phone ->
+                        Text(
+                            phone,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 TonalStatusChip(member.category.label(), member.category.tone())
             }
             if (member.isGeneralAdmin) {
                 TonalStatusChip("General admin", StatusTone.Critical)
-            } else {
-                TonalStatusChip(
-                    if (member.orgRole == StaffOrgRole.ADMIN) "Org admin" else "Org member",
-                    if (member.orgRole == StaffOrgRole.ADMIN) StatusTone.Attention else StatusTone.Neutral,
-                )
             }
-            if (member.verticals.isNotEmpty()) {
+            if (member.memberships.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.xs),
                     verticalArrangement = Arrangement.spacedBy(ConveneSpacing.xs),
                 ) {
-                    member.verticals.sortedBy { it.name }.forEach { org ->
-                        TonalStatusChip(org.label(), org.tone())
-                    }
+                    member.memberships
+                        .sortedBy { it.vertical.name }
+                        .forEach { membership ->
+                            val roleLabel =
+                                if (membership.role == StaffOrgRole.ADMIN) "Admin" else "Member"
+                            TonalStatusChip(
+                                "${membership.vertical.label()} · $roleLabel",
+                                if (membership.role == StaffOrgRole.ADMIN) {
+                                    StatusTone.Attention
+                                } else {
+                                    membership.vertical.tone()
+                                },
+                            )
+                        }
                 }
-            } else {
+            } else if (!member.isGeneralAdmin) {
                 TonalStatusChip("Unassigned", StatusTone.Neutral)
             }
         }

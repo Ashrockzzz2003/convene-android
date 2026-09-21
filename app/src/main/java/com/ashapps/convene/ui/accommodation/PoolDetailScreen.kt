@@ -18,7 +18,7 @@ import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -110,7 +110,7 @@ fun PoolDetailScreen(
         }
     }
     if (showCreate) {
-        ModalBottomSheet(onDismissRequest = { showCreate = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showCreate = false }) {
             AccommodationRoomFormSheet(title = "Add room", submitLabel = "Create room") { draft ->
                 viewModel.saveRoomDraft(pool.id, draft)
                 showCreate = false

@@ -18,7 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.HorizontalUncontainedCarousel
@@ -212,7 +212,7 @@ fun HubScreen(
         }
     }
     if (showCreateVenue && canCreateVenue) {
-        ModalBottomSheet(onDismissRequest = { showCreateVenue = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showCreateVenue = false }) {
             VenueFormSheet(
                 isSaving = state.saving,
                 errorMessage = state.saveError,
@@ -223,7 +223,7 @@ fun HubScreen(
         }
     }
     if (showCreateEvent && canCreateEvent) {
-        ModalBottomSheet(onDismissRequest = { showCreateEvent = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showCreateEvent = false }) {
             EventFormSheet(
                 venues = state.venues,
                 isSaving = state.saving,

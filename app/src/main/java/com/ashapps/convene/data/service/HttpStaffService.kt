@@ -6,7 +6,11 @@ import com.ashapps.convene.api.ApiHandler
 import com.ashapps.convene.data.model.StaffAssignment
 import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
+import com.ashapps.convene.data.model.StaffOrgMembership
+import com.ashapps.convene.data.model.StaffOrgRole
+import com.ashapps.convene.data.model.StaffSaveResult
 import com.ashapps.convene.data.model.StatusTarget
+import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.data.remote.CreateStaffUserRequest
 import com.ashapps.convene.data.remote.OrgCatalog
 import com.ashapps.convene.data.remote.PatchStaffUserRequest
@@ -14,6 +18,8 @@ import com.ashapps.convene.data.remote.StaffApi
 import com.ashapps.convene.data.remote.toApiValue
 import com.ashapps.convene.data.remote.toOrgSlug
 import com.ashapps.convene.data.remote.toStaffMember
+import com.ashapps.convene.data.remote.toStaffOrgRoleOrNull
+import com.ashapps.convene.data.remote.toVerticalOrNull
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,57 +42,34 @@ class HttpStaffService @Inject constructor(
             .sortedBy { it.name.lowercase() }
     }
 
-    override suspend fun saveMember(member: StaffMember) {
-        api.runCatching {
-            require(member.name.isNotBlank()) { "Name is required." }
-            require(member.email.contains('@')) { "A valid email is required." }
-            if (!member.isGeneralAdmin) {
-                require(member.verticals.isNotEmpty()) { "Pick at least one org." }
-            }
-            val phone = member.phone?.trim()?.ifBlank { null }
-            val orgIds = member.verticals.mapNotNull { vertical ->
-                vertical.toOrgSlug()?.let { OrgCatalog.bySlug[it] }
-            }.distinct()
-            if (!member.isGeneralAdmin) {
-                require(orgIds.isNotEmpty()) { "Pick at least one org." }
-            }
+    override suspend fun saveMember(member: StaffMember): StaffSaveResult = api.runCatching {
+        require(member.name.isNotBlank()) { "Name is required." }
+        require(member.email.contains('@')) { "A valid email is required." }
+        val memberships = member.memberships.distinctBy { it.vertical }
+        if (!member.isGeneralAdmin) {
+            require(memberships.isNotEmpty()) { "Pick at least one org." }
+        }
+        val phone = member.phone?.trim()?.ifBlank { null }
+        val email = member.email.trim().lowercase()
+        val name = member.name.trim()
 
-            if (exists(member.id)) {
-                val current = api.unwrap(staffApi.get(member.id.toString()))
-                val currentOrgIds = current.orgs.map { it.orgId }.toSet()
-                val desired = orgIds.toSet()
-                val add = (desired - currentOrgIds).toList().ifEmpty { null }
-                val remove = (currentOrgIds - desired).toList().ifEmpty { null }
-                api.unwrap(
-                    staffApi.update(
-                        id = member.id.toString(),
-                        body = PatchStaffUserRequest(
-                            name = member.name.trim(),
-                            phone = phone,
-                            addOrgIds = add,
-                            removeOrgIds = remove,
-                        ),
-                    ),
-                )
-            } else {
-                api.unwrap(
-                    staffApi.create(
-                        CreateStaffUserRequest(
-                            name = member.name.trim(),
-                            email = member.email.trim(),
-                            phone = phone,
-                            orgIds = orgIds.ifEmpty { null },
-                            orgRole = if (member.isGeneralAdmin) {
-                                null
-                            } else {
-                                member.orgRole.toApiValue()
-                            },
-                            isGeneralAdmin = member.isGeneralAdmin,
-                        ),
-                    ),
-                )
-            }
-            Unit
+        if (exists(member.id)) {
+            updateExisting(
+                id = member.id.toString(),
+                name = name,
+                phone = phone,
+                email = email,
+                desired = memberships,
+            )
+            StaffSaveResult()
+        } else {
+            createNew(
+                name = name,
+                email = email,
+                phone = phone,
+                isGeneralAdmin = member.isGeneralAdmin,
+                memberships = memberships,
+            )
         }
     }
 
@@ -106,6 +89,111 @@ class HttpStaffService @Inject constructor(
     override suspend fun deleteAssignment(id: UUID) {
         error("Use StaffAllotmentService for venue staff tasks.")
     }
+
+    private suspend fun createNew(
+        name: String,
+        email: String,
+        phone: String?,
+        isGeneralAdmin: Boolean,
+        memberships: List<StaffOrgMembership>,
+    ): StaffSaveResult {
+        if (isGeneralAdmin && memberships.isEmpty()) {
+            val created = api.unwrap(
+                staffApi.create(
+                    CreateStaffUserRequest(
+                        name = name,
+                        email = email,
+                        phone = phone,
+                        orgIds = null,
+                        orgRole = null,
+                        isGeneralAdmin = true,
+                    ),
+                ),
+            )
+            return StaffSaveResult(provisionalPassword = created.provisionalPassword)
+        }
+
+        // API applies one org_role per create — group by role so mixed memberships work.
+        var provisional: String? = null
+        var first = true
+        for ((role, group) in memberships.groupBy { it.role }) {
+            val orgIds = group.mapNotNull { it.vertical.toOrgId() }
+            require(orgIds.isNotEmpty()) { "Pick at least one org." }
+            val created = api.unwrap(
+                staffApi.create(
+                    CreateStaffUserRequest(
+                        name = name,
+                        email = email,
+                        phone = phone,
+                        orgIds = orgIds,
+                        orgRole = role.toApiValue(),
+                        isGeneralAdmin = isGeneralAdmin && first,
+                    ),
+                ),
+            )
+            if (provisional == null) provisional = created.provisionalPassword
+            first = false
+        }
+        return StaffSaveResult(provisionalPassword = provisional)
+    }
+
+    private suspend fun updateExisting(
+        id: String,
+        name: String,
+        phone: String?,
+        email: String,
+        desired: List<StaffOrgMembership>,
+    ) {
+        val current = api.unwrap(staffApi.get(id))
+        val currentByVertical = current.orgs.mapNotNull { org ->
+            val vertical = org.orgSlug.toVerticalOrNull() ?: return@mapNotNull null
+            vertical to (org.role.toStaffOrgRoleOrNull() ?: StaffOrgRole.MEMBER)
+        }.toMap()
+        val desiredByVertical = desired.associate { it.vertical to it.role }
+
+        val removeVerticals = currentByVertical.keys - desiredByVertical.keys
+        // Role changes require detach + re-attach with the new org_role.
+        val roleChanged = desiredByVertical.filter { (vertical, role) ->
+            currentByVertical[vertical] != null && currentByVertical[vertical] != role
+        }.keys
+        val removeOrgIds = (removeVerticals + roleChanged).mapNotNull { it.toOrgId() }
+
+        api.unwrap(
+            staffApi.update(
+                id = id,
+                body = PatchStaffUserRequest(
+                    name = name,
+                    phone = phone,
+                    addOrgIds = null,
+                    removeOrgIds = removeOrgIds.ifEmpty { null },
+                ),
+            ),
+        )
+
+        val toAttach = desired.filter { membership ->
+            val existing = currentByVertical[membership.vertical]
+            existing == null || existing != membership.role
+        }
+        for ((role, group) in toAttach.groupBy { it.role }) {
+            val orgIds = group.mapNotNull { it.vertical.toOrgId() }
+            if (orgIds.isEmpty()) continue
+            api.unwrap(
+                staffApi.create(
+                    CreateStaffUserRequest(
+                        name = name,
+                        email = email,
+                        phone = phone,
+                        orgIds = orgIds,
+                        orgRole = role.toApiValue(),
+                        isGeneralAdmin = false,
+                    ),
+                ),
+            )
+        }
+    }
+
+    private fun Vertical.toOrgId(): String? =
+        toOrgSlug()?.let { OrgCatalog.bySlug[it] }
 
     private suspend fun exists(id: UUID): Boolean = try {
         api.unwrap(staffApi.get(id.toString()))

@@ -4,6 +4,7 @@ import com.ashapps.convene.data.model.ApprovalDecisionStatus
 import com.ashapps.convene.data.model.ApprovalReviewer
 import com.ashapps.convene.data.model.OrgMembership
 import com.ashapps.convene.data.model.User
+import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.data.remote.OrgCatalog
 import com.ashapps.convene.navigation.MainTab
 import java.util.UUID
@@ -152,6 +153,33 @@ object AccessRules {
     fun User.canStaffWriteAnywhere(): Boolean =
         isSuper() || isGeneral() || memberships.any { canStaffWrite(it.orgId) }
 
+    fun User.canStaffReadAnywhere(): Boolean =
+        isSuper() || isGeneral() || memberships.any { canStaffRead(it.orgId) }
+
+    /**
+     * Orgs this user may attach/detach on staff create/update.
+     * General/super → every vertical. Vertical admins → only orgs they have `staff.write` on.
+     */
+    fun User.staffWritableVerticals(): Set<Vertical> {
+        if (isSuper() || isGeneral()) return Vertical.entries.toSet()
+        return memberships.mapNotNull { membership ->
+            if (!canStaffWrite(membership.orgId)) return@mapNotNull null
+            membership.orgSlug.toVerticalOrNull()
+        }.toSet()
+    }
+
+    private fun String.toVerticalOrNull(): Vertical? = when (trim().lowercase()) {
+        "hall" -> Vertical.HALL
+        "pr" -> Vertical.PR
+        "food" -> Vertical.FOOD
+        "sponsor" -> Vertical.SPONSOR
+        "transport" -> Vertical.TRANSPORT
+        "accommodation" -> Vertical.ACCOMMODATION
+        "finance" -> Vertical.FINANCE
+        "design" -> Vertical.DESIGN
+        else -> null
+    }
+
     fun User.canStatusWrite(orgId: String?): Boolean = can(Perm.STATUS_WRITE, orgId)
 
     fun User.canAllotTransport(orgId: String): Boolean =
@@ -197,13 +225,26 @@ object AccessRules {
         can(Perm.POSTER_REVIEW, orgId)
 
     /**
-     * Desk users always get Hub. Vertical tabs only when [hasVertical].
+     * Hub is venues & events (hall / food / design / sponsor desks).
+     * Transport, Stay, Finance, and PR each have their own main tab — do not
+     * also dump those users onto Hub.
+     */
+    fun User.needsHub(): Boolean =
+        isSuper() ||
+            isGeneral() ||
+            hasVertical(OrgSlug.Hall) ||
+            hasVertical(OrgSlug.Food) ||
+            hasVertical(OrgSlug.Design) ||
+            hasVertical(OrgSlug.Sponsor)
+
+    /**
+     * Vertical tabs when [hasVertical]. Hub only when [needsHub].
      * Guests get an empty list (self-serve entry points only — none yet).
      */
     fun User.visibleMainTabs(): List<MainTab> {
         if (isGuest()) return emptyList()
         val tabs = linkedSetOf<MainTab>()
-        if (hasAnyDeskVertical()) tabs += MainTab.Hub
+        if (needsHub()) tabs += MainTab.Hub
         for ((slug, tab) in tabBySlug) {
             if (hasVertical(slug)) tabs += tab
         }

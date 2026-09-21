@@ -20,7 +20,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +39,7 @@ import com.ashapps.convene.data.model.AccommodationPool
 import com.ashapps.convene.data.model.AccommodationPoolStatus
 import com.ashapps.convene.data.model.SelfAccommodationState
 import com.ashapps.convene.ui.components.ConveneRootScaffold
+import com.ashapps.convene.ui.components.DeskChromeActions
 import com.ashapps.convene.ui.components.DetailHeroCard
 import com.ashapps.convene.ui.components.DetailHeroHeader
 import com.ashapps.convene.ui.components.DetailMetricRow
@@ -62,7 +63,12 @@ private val poolStatusOrder = listOf(
 )
 
 @Composable
-fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewModel()) {
+fun StayHomeScreen(
+    onPool: (UUID) -> Unit,
+    viewModel: StayViewModel = hiltViewModel(),
+    onStaff: (() -> Unit)? = null,
+    onAccount: (() -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var filter by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf<AccommodationPoolStatus?>(null) }
@@ -97,6 +103,7 @@ fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewMo
     ConveneRootScaffold(
         title = "Stay",
         subtitle = "Accommodation",
+        actions = { DeskChromeActions(onStaff = onStaff, onAccount = onAccount) },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -187,7 +194,7 @@ fun StayHomeScreen(onPool: (UUID) -> Unit, viewModel: StayViewModel = hiltViewMo
         }
     }
     if (request) {
-        ModalBottomSheet(onDismissRequest = { request = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { request = false }) {
             AccommodationRequestSheet { draft ->
                 viewModel.requestStay(draft)
                 request = false

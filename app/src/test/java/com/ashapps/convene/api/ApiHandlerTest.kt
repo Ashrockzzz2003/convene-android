@@ -2,11 +2,17 @@ package com.ashapps.convene.api
 
 import com.ashapps.convene.data.remote.ApiErrorBody
 import com.ashapps.convene.data.remote.ApiErrorDescription
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApiHandlerTest {
+
+    private val handler = ApiHandler(Json { ignoreUnknownKeys = true })
 
     @Test
     fun mapsAuthFailedKind() {
@@ -97,5 +103,23 @@ class ApiHandlerTest {
             ApiErrorBody(type = "ERR_KIND_EXIST"),
         )
         assertTrue(failure is ApiFailure.Conflict)
+    }
+
+    @Test
+    fun runCatching_rethrowsCancellation() {
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                handler.runCatching<Unit> {
+                    throw CancellationException("Job was cancelled")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun wrap_rethrowsCancellation() {
+        assertThrows(CancellationException::class.java) {
+            handler.wrap(CancellationException("Job was cancelled"))
+        }
     }
 }

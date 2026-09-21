@@ -13,7 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -129,7 +129,7 @@ fun RoomDetailScreen(
         }
     }
     if (showAssign) {
-        ModalBottomSheet(onDismissRequest = { showAssign = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showAssign = false }) {
             AssignGuestSheet { draft ->
                 viewModel.assignGuest(poolId, room.id, draft)
                 showAssign = false
@@ -137,7 +137,7 @@ fun RoomDetailScreen(
         }
     }
     if (showEdit) {
-        ModalBottomSheet(onDismissRequest = { showEdit = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showEdit = false }) {
             AccommodationRoomFormSheet(
                 title = "Edit room",
                 submitLabel = "Save changes",

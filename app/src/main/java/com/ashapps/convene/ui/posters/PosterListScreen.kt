@@ -18,7 +18,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +35,7 @@ import com.ashapps.convene.data.model.PosterType
 import com.ashapps.convene.ui.components.ConveneCreateFab
 import com.ashapps.convene.ui.components.ConveneDetailScaffold
 import com.ashapps.convene.ui.components.ConveneRootScaffold
+import com.ashapps.convene.ui.components.DeskChromeActions
 import com.ashapps.convene.ui.components.DetailHeroCard
 import com.ashapps.convene.ui.components.DetailHeroHeader
 import com.ashapps.convene.ui.components.DetailMetricRow
@@ -65,6 +66,8 @@ fun PosterListScreen(
     title: String = "PR",
     subtitle: String = "Posters",
     onBack: (() -> Unit)? = null,
+    onStaff: (() -> Unit)? = null,
+    onAccount: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showForm by remember { mutableStateOf(false) }
@@ -179,12 +182,13 @@ fun PosterListScreen(
         ConveneRootScaffold(
             title = title,
             subtitle = subtitle,
+            actions = { DeskChromeActions(onStaff = onStaff, onAccount = onAccount) },
             floatingActionButton = fab,
             content = body,
         )
     }
     if (showForm) {
-        ModalBottomSheet(onDismissRequest = { showForm = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showForm = false }) {
             PosterFormSheet(
                 venues = state.venues,
                 events = state.events,

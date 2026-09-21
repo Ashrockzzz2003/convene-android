@@ -5,6 +5,7 @@ import com.ashapps.convene.data.remote.ApiErrorBody
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import retrofit2.Response
@@ -34,17 +35,23 @@ class ApiHandler @Inject constructor(
         throw ApiException(mapFailure(response.code(), apiError))
     }
 
-    fun wrap(throwable: Throwable): ApiException = when (throwable) {
-        is ApiException -> throwable
-        is IOException -> ApiException(ApiFailure.Network(serverMessage = throwable.message))
-        else -> ApiException(
-            ApiFailure.Unknown(serverMessage = throwable.message),
-        )
+    fun wrap(throwable: Throwable): ApiException {
+        // Never turn cooperative cancellation into a user-facing API error.
+        if (throwable is CancellationException) throw throwable
+        return when (throwable) {
+            is ApiException -> throwable
+            is IOException -> ApiException(ApiFailure.Network(serverMessage = throwable.message))
+            else -> ApiException(
+                ApiFailure.Unknown(serverMessage = throwable.message),
+            )
+        }
     }
 
     suspend fun <T> runCatching(block: suspend () -> T): T {
         return try {
             block()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
             throw wrap(error)
         }

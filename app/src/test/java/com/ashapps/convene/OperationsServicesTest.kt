@@ -11,8 +11,12 @@ class OperationsServicesTest {
     @Test fun staffSaveAndDelete() = runTest {
         val service = MockStaffService()
         val member = StaffMember(name = "Test Person", email = "test@example.com", category = StaffCategory.OTHER)
-        service.saveMember(member)
+        val created = service.saveMember(member)
+        assertEquals("mock-staff-pass", created.provisionalPassword)
         assertTrue(service.listMembers("Test").any { it.id == member.id })
+        val updated = service.saveMember(member.copy(name = "Updated", phone = "+91000"))
+        assertNull(updated.provisionalPassword)
+        assertEquals("+91000", service.listMembers("Updated").single().phone)
         service.deleteMember(member.id)
         assertFalse(service.listMembers().any { it.id == member.id })
     }

@@ -24,7 +24,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -262,7 +262,7 @@ fun ProcurementDetailScreen(
     }
 
     if (showSubmit) {
-        ModalBottomSheet(onDismissRequest = { showSubmit = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showSubmit = false }) {
             SubmitAssigneesSheet(
                 financeStaff = financeStaff.ifEmpty { staff },
                 verticalStaff = verticalStaff.ifEmpty { staff },
@@ -275,7 +275,7 @@ fun ProcurementDetailScreen(
         }
     }
     if (showReject) {
-        ModalBottomSheet(onDismissRequest = { showReject = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showReject = false }) {
             var reason by remember { mutableStateOf("") }
             FormSheetColumn {
                 Text("Reject procurement", style = MaterialTheme.typography.headlineSmall)
@@ -291,7 +291,7 @@ fun ProcurementDetailScreen(
         }
     }
     if (confirmCancel) {
-        ModalBottomSheet(onDismissRequest = { confirmCancel = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { confirmCancel = false }) {
             FormSheetColumn {
                 Text("Cancel this procurement?", style = MaterialTheme.typography.headlineSmall)
                 Button({ onCancel(); confirmCancel = false }, Modifier.fillMaxWidth()) { Text("Cancel request") }
@@ -301,7 +301,7 @@ fun ProcurementDetailScreen(
         }
     }
     if (showUpload) {
-        ModalBottomSheet(onDismissRequest = { showUpload = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showUpload = false }) {
             UploadBillSheet(
                 procurementId = item.id,
                 onUpload = {
@@ -459,7 +459,7 @@ fun BillDetailScreen(
         }
     }
     if (showSubmit) {
-        ModalBottomSheet(onDismissRequest = { showSubmit = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showSubmit = false }) {
             SubmitAssigneesSheet(
                 financeStaff = financeStaff,
                 verticalStaff = verticalStaff,
@@ -469,7 +469,7 @@ fun BillDetailScreen(
         }
     }
     if (showReject) {
-        ModalBottomSheet(onDismissRequest = { showReject = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showReject = false }) {
             var reason by remember { mutableStateOf("") }
             FormSheetColumn {
                 Text("Reject bill", style = MaterialTheme.typography.headlineSmall)

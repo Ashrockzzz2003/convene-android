@@ -21,7 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -199,7 +199,7 @@ fun EventDetailScreen(
     }
 
     if (showEdit && canEditEvent) {
-        ModalBottomSheet(onDismissRequest = { showEdit = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showEdit = false }) {
             EventFormSheet(
                 venues = venues,
                 title = "Edit event",
@@ -214,7 +214,7 @@ fun EventDetailScreen(
         }
     }
     if (showAddSpeaker && canEditEvent) {
-        ModalBottomSheet(onDismissRequest = { showAddSpeaker = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showAddSpeaker = false }) {
             SpeakerFormSheet(
                 isSaving = state.saving,
                 errorMessage = state.saveError,
@@ -225,7 +225,7 @@ fun EventDetailScreen(
         }
     }
     editingSpeaker?.let { speaker ->
-        ModalBottomSheet(onDismissRequest = { editingSpeaker = null }) {
+        ConveneModalBottomSheet(onDismissRequest = { editingSpeaker = null }) {
             SpeakerFormSheet(
                 title = "Edit speaker",
                 submitLabel = "Save speaker",

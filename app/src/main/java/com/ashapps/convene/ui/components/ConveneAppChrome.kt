@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -17,6 +19,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+
+/**
+ * Staff + account actions for vertical desks that do not sit under Hub.
+ */
+@Composable
+fun RowScope.DeskChromeActions(
+    onStaff: (() -> Unit)? = null,
+    onAccount: (() -> Unit)? = null,
+) {
+    if (onStaff != null) {
+        IconButton(onClick = onStaff) {
+            Icon(Icons.Default.People, contentDescription = "Staff directory")
+        }
+    }
+    if (onAccount != null) {
+        IconButton(onClick = onAccount) {
+            Icon(Icons.Default.Person, contentDescription = "Account")
+        }
+    }
+}
 
 /**
  * Material 3 Expressive root screen chrome:

@@ -8,9 +8,11 @@ import com.ashapps.convene.access.AccessRules.canStaffWrite
 import com.ashapps.convene.access.AccessRules.canStaffWriteAnywhere
 import com.ashapps.convene.access.AccessRules.canVenueWrite
 import com.ashapps.convene.access.AccessRules.hasVertical
+import com.ashapps.convene.access.AccessRules.staffWritableVerticals
 import com.ashapps.convene.access.AccessRules.visibleMainTabs
 import com.ashapps.convene.data.model.OrgMembership
 import com.ashapps.convene.data.model.User
+import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.navigation.MainTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,11 +52,23 @@ class AccessRulesTest {
                 OrgMembership(transportOrg, "transport", "admin"),
             ),
         )
-        assertEquals(listOf(MainTab.Hub, MainTab.Transport), user.visibleMainTabs())
+        assertEquals(listOf(MainTab.Transport), user.visibleMainTabs())
         assertTrue(user.can(Perm.TRANSPORT_ALLOT, transportOrg))
         assertFalse(user.can(Perm.PROCUREMENT_APPROVE, financeOrg))
         assertFalse(user.canVenueWrite())
         assertFalse(user.hasVertical(OrgSlug.Finance))
+    }
+
+    @Test
+    fun accommodationAdmin_onlyStayTab() {
+        val user = User(
+            email = "stay@x.com",
+            memberships = listOf(
+                OrgMembership("org-accommodation", "accommodation", "admin"),
+            ),
+        )
+        assertEquals(listOf(MainTab.Stay), user.visibleMainTabs())
+        assertFalse(user.canVenueWrite())
     }
 
     @Test
@@ -65,10 +79,19 @@ class AccessRulesTest {
                 OrgMembership(financeOrg, "finance", "member"),
             ),
         )
-        assertEquals(listOf(MainTab.Hub, MainTab.Finance), user.visibleMainTabs())
+        assertEquals(listOf(MainTab.Finance), user.visibleMainTabs())
         assertTrue(user.can(Perm.PROCUREMENT_READ, financeOrg))
         assertFalse(user.can(Perm.PROCUREMENT_APPROVE, financeOrg))
         assertFalse(user.can(Perm.BILL_WRITE, financeOrg))
+    }
+
+    @Test
+    fun hallAdmin_seesHub_notDedicatedOpsTabs() {
+        val user = User(
+            email = "hall@x.com",
+            memberships = listOf(OrgMembership("org-hall", "hall", "admin")),
+        )
+        assertEquals(listOf(MainTab.Hub), user.visibleMainTabs())
     }
 
     @Test
@@ -88,5 +111,24 @@ class AccessRulesTest {
         assertTrue(member.canStaffRead(foodOrg))
         assertFalse(member.canStaffWrite(foodOrg))
         assertFalse(member.canStaffWriteAnywhere())
+    }
+
+    @Test
+    fun staffWritableVerticals_superAndGeneral_all_verticalAdmin_onlyOwn() {
+        val all = Vertical.entries.toSet()
+        val superUser = User(email = "super@x.com", isPlatformAdministrator = true)
+        val general = User(email = "ga@x.com", isGeneralAdmin = true)
+        val foodAdmin = User(
+            email = "fa@x.com",
+            memberships = listOf(OrgMembership("org-food", "food", "admin")),
+        )
+        val foodMember = User(
+            email = "fm@x.com",
+            memberships = listOf(OrgMembership("org-food", "food", "member")),
+        )
+        assertEquals(all, superUser.staffWritableVerticals())
+        assertEquals(all, general.staffWritableVerticals())
+        assertEquals(setOf(Vertical.FOOD), foodAdmin.staffWritableVerticals())
+        assertTrue(foodMember.staffWritableVerticals().isEmpty())
     }
 }

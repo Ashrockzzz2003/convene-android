@@ -27,8 +27,16 @@ class ConveneSession @Inject constructor(
         _currentUser.value = user
     }
 
+    /**
+     * Drops the in-memory user so UI returns to welcome.
+     * Cookies are cleared separately via [discardCredentials] after Activity ViewModels
+     * are torn down — otherwise in-flight desk loads get cancelled mid-request.
+     */
     fun signOut() {
         _currentUser.value = null
+    }
+
+    fun discardCredentials() {
         cookieJar.clear()
     }
 

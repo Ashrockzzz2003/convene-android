@@ -26,7 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -140,7 +140,7 @@ fun StatusTimelineEditorScreen(
     }
 
     if (showAdd && state.canWrite) {
-        ModalBottomSheet(onDismissRequest = { showAdd = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showAdd = false }) {
             var message by remember { mutableStateOf("") }
             var category by remember { mutableStateOf(StatusCategory.INFO) }
             FormSheetColumn {

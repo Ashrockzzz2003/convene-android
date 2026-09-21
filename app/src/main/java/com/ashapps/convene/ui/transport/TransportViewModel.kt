@@ -16,6 +16,7 @@ import com.ashapps.convene.di.ConveneSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -57,6 +58,8 @@ class TransportViewModel @Inject constructor(
                     loading = false,
                 )
             }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: ApiException) {
             _state.update {
                 it.copy(loading = false, errorMessage = error.failure.userMessage)
@@ -74,6 +77,8 @@ class TransportViewModel @Inject constructor(
             val result = service.submitCabRequest(draft)
             _state.update { it.copy(provisionalPassword = result.provisionalPassword) }
             load()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: ApiException) {
             _state.update { it.copy(errorMessage = error.failure.userMessage) }
         } catch (_: Exception) {
@@ -88,6 +93,8 @@ class TransportViewModel @Inject constructor(
                 val result = service.createAndAllot(draft, assignment)
                 _state.update { it.copy(provisionalPassword = result.provisionalPassword) }
                 load()
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: ApiException) {
                 _state.update { it.copy(errorMessage = error.failure.userMessage) }
             } catch (_: Exception) {
@@ -104,6 +111,8 @@ class TransportViewModel @Inject constructor(
         try {
             service.assignFleet(id, assignment)
             load()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: ApiException) {
             _state.update { it.copy(errorMessage = error.failure.userMessage) }
         } catch (_: Exception) {
@@ -116,6 +125,8 @@ class TransportViewModel @Inject constructor(
         try {
             service.clearAllotment(id)
             load()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: ApiException) {
             _state.update { it.copy(errorMessage = error.failure.userMessage) }
         } catch (_: Exception) {
@@ -128,6 +139,8 @@ class TransportViewModel @Inject constructor(
         try {
             service.completeRequest(id)
             load()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: ApiException) {
             _state.update { it.copy(errorMessage = error.failure.userMessage) }
         } catch (_: Exception) {
@@ -140,6 +153,8 @@ class TransportViewModel @Inject constructor(
         try {
             service.cancelRequest(id, "Cancelled by transport desk")
             load()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: ApiException) {
             _state.update { it.copy(errorMessage = error.failure.userMessage) }
         } catch (_: Exception) {
@@ -152,6 +167,8 @@ class TransportViewModel @Inject constructor(
         try {
             service.reopenAsNew(id)
             load()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: ApiException) {
             _state.update { it.copy(errorMessage = error.failure.userMessage) }
         } catch (_: Exception) {
@@ -164,6 +181,8 @@ class TransportViewModel @Inject constructor(
         try {
             service.reopenAsAllotted(id)
             load()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: ApiException) {
             _state.update { it.copy(errorMessage = error.failure.userMessage) }
         } catch (error: IllegalArgumentException) {

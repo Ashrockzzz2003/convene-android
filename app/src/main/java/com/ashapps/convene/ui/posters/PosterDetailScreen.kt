@@ -28,7 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -327,7 +327,7 @@ fun PosterDetailScreen(
         )
     }
 
-    if (showReject) ModalBottomSheet(onDismissRequest = { showReject = false }) {
+    if (showReject) ConveneModalBottomSheet(onDismissRequest = { showReject = false }) {
         var reason by remember { mutableStateOf("") }
         FormSheetColumn {
             Text("Reject poster", style = MaterialTheme.typography.headlineSmall)
@@ -342,7 +342,7 @@ fun PosterDetailScreen(
         }
     }
 
-    if (confirmCancel) ModalBottomSheet(onDismissRequest = { confirmCancel = false }) {
+    if (confirmCancel) ConveneModalBottomSheet(onDismissRequest = { confirmCancel = false }) {
         FormSheetColumn {
             Text("Cancel this poster?", style = MaterialTheme.typography.headlineSmall)
             Button({ onCancel(); confirmCancel = false }, Modifier.fillMaxWidth()) { Text("Cancel poster") }
@@ -351,7 +351,7 @@ fun PosterDetailScreen(
         }
     }
 
-    if (showEdit) ModalBottomSheet(onDismissRequest = { showEdit = false }) {
+    if (showEdit) ConveneModalBottomSheet(onDismissRequest = { showEdit = false }) {
         PosterFormSheet(
             initial = PosterDraft(
                 title = poster.title,
@@ -385,7 +385,7 @@ fun PosterDetailScreen(
         )
     }
 
-    if (showAddReviewers) ModalBottomSheet(onDismissRequest = { showAddReviewers = false }) {
+    if (showAddReviewers) ConveneModalBottomSheet(onDismissRequest = { showAddReviewers = false }) {
         var raw by remember { mutableStateOf("") }
         FormSheetColumn {
             Text("Add optional reviewers", style = MaterialTheme.typography.headlineSmall)
@@ -524,7 +524,7 @@ private fun UploadArtworkSheet(
             }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ConveneModalBottomSheet(onDismissRequest = onDismiss) {
         FormSheetColumn {
             Text("Upload artwork", style = MaterialTheme.typography.headlineSmall)
             DetailTonalAction("Choose file", onClick = { picker.launch("*/*") })

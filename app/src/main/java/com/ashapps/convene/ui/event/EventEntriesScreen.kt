@@ -21,7 +21,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -203,7 +203,7 @@ fun EventEntriesScreen(
     }
 
     if (showAdd) {
-        ModalBottomSheet(onDismissRequest = { showAdd = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showAdd = false }) {
             AddEntrySheet(
                 roster = roster,
                 enteredIds = entries.mapNotNull { it.registeredAttendeeId }.toSet(),
@@ -219,7 +219,7 @@ fun EventEntriesScreen(
         }
     }
     editing?.let { entry ->
-        ModalBottomSheet(onDismissRequest = { editing = null }) {
+        ConveneModalBottomSheet(onDismissRequest = { editing = null }) {
             FormSheetColumn {
                 EventEntrySheet(
                     title = "Edit entry",

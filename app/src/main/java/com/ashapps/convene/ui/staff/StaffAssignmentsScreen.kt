@@ -18,7 +18,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -160,7 +160,7 @@ fun StaffAssignmentsScreen(
         }
     }
     if (showEditor && state.canWrite) {
-        ModalBottomSheet(onDismissRequest = { showEditor = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showEditor = false }) {
             StaffAssignmentEditorSheet(
                 target = target,
                 members = state.members,

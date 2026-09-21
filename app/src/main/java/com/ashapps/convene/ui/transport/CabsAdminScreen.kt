@@ -22,7 +22,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +42,7 @@ import com.ashapps.convene.data.model.CabTask
 import com.ashapps.convene.data.model.TransportRequestStatus
 import com.ashapps.convene.ui.components.ConveneCreateFab
 import com.ashapps.convene.ui.components.ConveneRootScaffold
+import com.ashapps.convene.ui.components.DeskChromeActions
 import com.ashapps.convene.ui.components.DetailHeroCard
 import com.ashapps.convene.ui.components.DetailHeroHeader
 import com.ashapps.convene.ui.components.DetailMetricRow
@@ -64,7 +65,12 @@ private val transportStatusOrder = listOf(
 )
 
 @Composable
-fun CabsAdminScreen(onTask: (UUID) -> Unit, viewModel: TransportViewModel = hiltViewModel()) {
+fun CabsAdminScreen(
+    onTask: (UUID) -> Unit,
+    viewModel: TransportViewModel = hiltViewModel(),
+    onStaff: (() -> Unit)? = null,
+    onAccount: (() -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var filter by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf<TransportRequestStatus?>(null) }
@@ -95,6 +101,7 @@ fun CabsAdminScreen(onTask: (UUID) -> Unit, viewModel: TransportViewModel = hilt
     ConveneRootScaffold(
         title = "Transport",
         subtitle = "Cab desk",
+        actions = { DeskChromeActions(onStaff = onStaff, onAccount = onAccount) },
         floatingActionButton = {
             ConveneCreateFab(
                 onClick = { showCreate = true },
@@ -172,7 +179,7 @@ fun CabsAdminScreen(onTask: (UUID) -> Unit, viewModel: TransportViewModel = hilt
         }
     }
     if (showCreate && state.canRequest) {
-        ModalBottomSheet(onDismissRequest = { showCreate = false }) {
+        ConveneModalBottomSheet(onDismissRequest = { showCreate = false }) {
             CreateCabTaskSheet(
                 onSubmit = { viewModel.create(it); showCreate = false },
                 onCreateAndAllot = { draft, fleet ->

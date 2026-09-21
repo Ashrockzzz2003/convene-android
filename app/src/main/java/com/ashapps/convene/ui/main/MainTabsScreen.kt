@@ -16,10 +16,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -108,6 +107,9 @@ fun MainTabsScreen(
     val canEventWrite = remember(user) {
         user?.let { AccessRules.run { it.canEventWrite() } } == true
     }
+    val canOpenStaff = remember(user) {
+        user?.let { AccessRules.run { it.canStaffReadAnywhere() } } == true
+    }
 
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.Hub) }
     LaunchedEffect(visibleTabs) {
@@ -116,7 +118,6 @@ fun MainTabsScreen(
         }
     }
     var showAccount by remember { mutableStateOf(false) }
-    val accountSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val motionScheme = MaterialTheme.motionScheme
 
     val hubStack = rememberNavBackStack(HubHome)
@@ -131,9 +132,8 @@ fun MainTabsScreen(
             modifier = modifier,
         )
         if (showAccount) {
-            ModalBottomSheet(
+            ConveneModalBottomSheet(
                 onDismissRequest = { showAccount = false },
-                sheetState = accountSheetState,
             ) {
                 AccountSheet(session = session, onDismiss = { showAccount = false })
             }
@@ -149,6 +149,7 @@ fun MainTabsScreen(
         MainTab.PR -> prStack
     }
 
+    // Fresh ViewModels after sign-out (Activity ViewModelStore is cleared on logout).
     val hubViewModel: HubViewModel = hiltViewModel()
     val transportViewModel: TransportViewModel = hiltViewModel()
     val stayViewModel: StayViewModel = hiltViewModel()
@@ -241,7 +242,11 @@ fun MainTabsScreen(
                         viewModel = hubViewModel,
                     )
                 }
-                entry<StaffDirectory> { StaffDirectoryScreen(onBack = { hubStack.removeLastOrNull() }) }
+                entry<StaffDirectory> {
+                    StaffDirectoryScreen(
+                        onBack = { currentStack.removeLastOrNull() },
+                    )
+                }
                 entry<AllVenues> {
                     AllVenuesScreen(
                         venues = hubState.venues,
@@ -351,7 +356,7 @@ fun MainTabsScreen(
                 entry<ProposePoster> { key ->
                     val venue = hubState.venues.firstOrNull { it.id.toString() == key.venueId }
                     val event = hubState.events.firstOrNull { it.event.id.toString() == key.eventId }
-                    androidx.compose.material3.ModalBottomSheet(
+                    com.ashapps.convene.ui.components.ConveneModalBottomSheet(
                         onDismissRequest = { hubStack.removeLastOrNull() },
                     ) {
                         PosterFormSheet(
@@ -386,9 +391,24 @@ fun MainTabsScreen(
                     )
                 }
                 entry<StaffAssignments> { key ->
-                    StaffAssignmentsScreen(type = key.type, id = key.id, onBack = { currentStack.removeLastOrNull() })
+                    StaffAssignmentsScreen(
+                        type = key.type,
+                        id = key.id,
+                        onBack = { currentStack.removeLastOrNull() },
+                    )
                 }
-                entry<TransportHome> { CabsAdminScreen({ transportStack.add(TransportDetail(it.toString())) }, transportViewModel) }
+                entry<TransportHome> {
+                    CabsAdminScreen(
+                        onTask = { transportStack.add(TransportDetail(it.toString())) },
+                        viewModel = transportViewModel,
+                        onStaff = if (canOpenStaff) {
+                            { transportStack.add(StaffDirectory) }
+                        } else {
+                            null
+                        },
+                        onAccount = { showAccount = true },
+                    )
+                }
                 entry<TransportDetail> { key ->
                     tasks.firstOrNull { it.id.toString() == key.id }?.let { task ->
                         TransportDetailScreen(
@@ -406,7 +426,18 @@ fun MainTabsScreen(
                         )
                     }
                 }
-                entry<StayHome> { StayHomeScreen({ stayStack.add(PoolDetail(it.toString())) }, stayViewModel) }
+                entry<StayHome> {
+                    StayHomeScreen(
+                        onPool = { stayStack.add(PoolDetail(it.toString())) },
+                        viewModel = stayViewModel,
+                        onStaff = if (canOpenStaff) {
+                            { stayStack.add(StaffDirectory) }
+                        } else {
+                            null
+                        },
+                        onAccount = { showAccount = true },
+                    )
+                }
                 entry<PoolDetail> { key ->
                     stayState.pools.firstOrNull { it.id.toString() == key.id }?.let { pool ->
                         PoolDetailScreen(
@@ -437,6 +468,12 @@ fun MainTabsScreen(
                         onProcurement = { financeStack.add(ProcurementDetail(it.toString())) },
                         onBill = { financeStack.add(BillDetail(it.toString())) },
                         viewModel = financeViewModel,
+                        onStaff = if (canOpenStaff) {
+                            { financeStack.add(StaffDirectory) }
+                        } else {
+                            null
+                        },
+                        onAccount = { showAccount = true },
                     )
                 }
                 entry<ProcurementDetail> { key ->
@@ -511,7 +548,16 @@ fun MainTabsScreen(
                 }
                 entry<PrHome> {
                     LaunchedEffect(Unit) { postersViewModel.load(venueId = null, eventId = null) }
-                    PosterListScreen({ prStack.add(PosterDetail(it.toString())) }, postersViewModel)
+                    PosterListScreen(
+                        onPoster = { prStack.add(PosterDetail(it.toString())) },
+                        viewModel = postersViewModel,
+                        onStaff = if (canOpenStaff) {
+                            { prStack.add(StaffDirectory) }
+                        } else {
+                            null
+                        },
+                        onAccount = { showAccount = true },
+                    )
                 }
                 entry<PosterDetail> { key ->
                     val id = UUID.fromString(key.id)
@@ -561,9 +607,8 @@ fun MainTabsScreen(
     }
 
     if (showAccount) {
-        ModalBottomSheet(
+        ConveneModalBottomSheet(
             onDismissRequest = { showAccount = false },
-            sheetState = accountSheetState,
         ) {
             AccountSheet(
                 session = session,

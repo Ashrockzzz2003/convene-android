@@ -40,6 +40,7 @@ import com.ashapps.convene.data.model.StaffAllotment
 import com.ashapps.convene.data.model.StaffAssignment
 import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
+import com.ashapps.convene.data.model.StaffOrgMembership
 import com.ashapps.convene.data.model.StaffOrgRole
 import com.ashapps.convene.data.model.StatusCategory
 import com.ashapps.convene.data.model.Vertical
@@ -112,12 +113,14 @@ fun ApiStaffUserDto.toStaffMember(): StaffMember =
         email = email,
         phone = phone,
         category = inferStaffCategory(email),
-        verticals = orgs.mapNotNull { it.orgSlug.toVerticalOrNull() }.toSet(),
+        memberships = orgs.mapNotNull { org ->
+            val vertical = org.orgSlug.toVerticalOrNull() ?: return@mapNotNull null
+            StaffOrgMembership(
+                vertical = vertical,
+                role = org.role.toStaffOrgRoleOrNull() ?: StaffOrgRole.MEMBER,
+            )
+        },
         isGeneralAdmin = isGeneralAdmin,
-        orgRole = orgs.mapNotNull { it.role.toStaffOrgRoleOrNull() }
-            .distinct()
-            .singleOrNull()
-            ?: StaffOrgRole.MEMBER,
     )
 
 /** Client heuristic until the staff API stores category. */

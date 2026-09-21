@@ -13,7 +13,7 @@ interface StaffService {
         category: StaffCategory? = null,
         orgId: String? = null,
     ): List<StaffMember>
-    suspend fun saveMember(member: StaffMember)
+    suspend fun saveMember(member: StaffMember): StaffSaveResult
     suspend fun deleteMember(id: UUID)
     suspend fun assignments(target: StatusTarget): List<StaffAssignment>
     suspend fun saveAssignment(assignment: StaffAssignment)
@@ -24,9 +24,36 @@ interface StaffService {
 class MockStaffService @Inject constructor() : StaffService {
     private val lock = Mutex()
     private val members = mutableListOf(
-        StaffMember(uuid("51100001-0000-4000-8000-000000000001"), "Meera S.", "meera@amrita.edu", "+91 90000 00001", StaffCategory.COLLEGE_STAFF, setOf(Vertical.HALL, Vertical.PR)),
-        StaffMember(uuid("51100002-0000-4000-8000-000000000002"), "Ravi K.", "ravi@student.amrita.edu", "+91 90000 00002", StaffCategory.STUDENT, setOf(Vertical.HALL, Vertical.TRANSPORT)),
-        StaffMember(uuid("51100003-0000-4000-8000-000000000003"), "Anita Joseph", "anita@vendor.example", null, StaffCategory.OTHER, setOf(Vertical.FOOD)),
+        StaffMember(
+            uuid("51100001-0000-4000-8000-000000000001"),
+            "Meera S.",
+            "meera@amrita.edu",
+            "+91 90000 00001",
+            StaffCategory.COLLEGE_STAFF,
+            listOf(
+                StaffOrgMembership(Vertical.HALL, StaffOrgRole.ADMIN),
+                StaffOrgMembership(Vertical.PR, StaffOrgRole.MEMBER),
+            ),
+        ),
+        StaffMember(
+            uuid("51100002-0000-4000-8000-000000000002"),
+            "Ravi K.",
+            "ravi@student.amrita.edu",
+            "+91 90000 00002",
+            StaffCategory.STUDENT,
+            listOf(
+                StaffOrgMembership(Vertical.HALL),
+                StaffOrgMembership(Vertical.TRANSPORT),
+            ),
+        ),
+        StaffMember(
+            uuid("51100003-0000-4000-8000-000000000003"),
+            "Anita Joseph",
+            "anita@vendor.example",
+            null,
+            StaffCategory.OTHER,
+            listOf(StaffOrgMembership(Vertical.FOOD)),
+        ),
     )
     private val storedAssignments = mutableListOf(
         StaffAssignment(
@@ -51,11 +78,13 @@ class MockStaffService @Inject constructor() : StaffService {
             .filter { q.isBlank() || it.name.contains(q, true) || it.email.contains(q, true) }
             .sortedBy { it.name.lowercase() }
     }
-    override suspend fun saveMember(member: StaffMember) = lock.withLock {
+    override suspend fun saveMember(member: StaffMember): StaffSaveResult = lock.withLock {
         DebugMockLatency.maybeDelay(180)
         require(members.none { it.id != member.id && it.email.equals(member.email, true) }) { "A staff member with this email already exists." }
         val index = members.indexOfFirst { it.id == member.id }
-        if (index < 0) members += member else members[index] = member
+        val isCreate = index < 0
+        if (isCreate) members += member else members[index] = member
+        StaffSaveResult(provisionalPassword = if (isCreate) "mock-staff-pass" else null)
     }
     override suspend fun deleteMember(id: UUID) = lock.withLock {
         DebugMockLatency.maybeDelay(180)

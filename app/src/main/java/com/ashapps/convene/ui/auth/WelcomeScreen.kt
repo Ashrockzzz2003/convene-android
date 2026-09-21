@@ -4,6 +4,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.User
+import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import com.ashapps.convene.ui.components.PrimaryButton
 import com.ashapps.convene.ui.components.PrimaryButtonIconEdge
 import com.ashapps.convene.ui.components.PulsingDottedLogo
@@ -52,8 +53,8 @@ fun WelcomeScreen(
 ) {
     var showSignIn by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scheme = MaterialTheme.colorScheme
+    val darkTheme = isSystemInDarkTheme()
 
     LaunchedEffect(Unit) {
         delay(40)
@@ -70,34 +71,47 @@ fun WelcomeScreen(
         label = "welcomeScale",
     )
 
+    // Dark: keep atmosphere soft but avoid a washed mid-band that kills subtitle contrast.
+    val gradient = if (darkTheme) {
+        listOf(
+            scheme.surface,
+            scheme.surfaceContainerLow,
+            scheme.surfaceContainer,
+            scheme.surface,
+        )
+    } else {
+        listOf(
+            scheme.surface,
+            scheme.primaryContainer.copy(alpha = 0.45f),
+            scheme.secondaryContainer.copy(alpha = 0.35f),
+            scheme.surface,
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        scheme.surface,
-                        scheme.primaryContainer.copy(alpha = 0.45f),
-                        scheme.secondaryContainer.copy(alpha = 0.35f),
-                        scheme.surface,
-                    ),
-                ),
-            ),
+            .background(Brush.verticalGradient(colors = gradient)),
     ) {
-        // Soft ambient orbs for atmosphere (Dynamic Color aware)
         Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .offset(x = 48.dp, y = (-24).dp)
                 .size(220.dp)
-                .background(scheme.primary.copy(alpha = 0.12f), CircleShape),
+                .background(
+                    scheme.primary.copy(alpha = if (darkTheme) 0.16f else 0.12f),
+                    CircleShape,
+                ),
         )
         Box(
             Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = (-48).dp, y = (-80).dp)
                 .size(260.dp)
-                .background(scheme.tertiary.copy(alpha = 0.10f), CircleShape),
+                .background(
+                    scheme.tertiary.copy(alpha = if (darkTheme) 0.12f else 0.10f),
+                    CircleShape,
+                ),
         )
 
         Column(
@@ -118,8 +132,17 @@ fun WelcomeScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = scheme.surface.copy(alpha = 0.72f),
-                    shadowElevation = 0.dp,
+                    color = if (darkTheme) {
+                        scheme.surfaceContainerHighest
+                    } else {
+                        scheme.surface.copy(alpha = 0.72f)
+                    },
+                    shadowElevation = if (darkTheme) 6.dp else 0.dp,
+                    modifier = if (darkTheme) {
+                        Modifier.border(1.dp, scheme.outlineVariant.copy(alpha = 0.55f), CircleShape)
+                    } else {
+                        Modifier
+                    },
                 ) {
                     Box(Modifier.padding(ConveneSpacing.lg), contentAlignment = Alignment.Center) {
                         PulsingDottedLogo(diameter = 132.dp)
@@ -133,13 +156,14 @@ fun WelcomeScreen(
                 Text(
                     text = "Event ops, in one place.",
                     style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurfaceVariant,
+                    // Prefer onSurface — dynamic dark greens wash out onSurfaceVariant.
+                    color = scheme.onSurface.copy(alpha = if (darkTheme) 0.88f else 0.78f),
                     textAlign = TextAlign.Center,
                 )
                 Text(
                     text = "Venues, stay, transport, finance & PR — one desk for the whole event.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant.copy(alpha = 0.9f),
+                    color = scheme.onSurface.copy(alpha = if (darkTheme) 0.72f else 0.68f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = ConveneSpacing.md),
                 )
@@ -150,7 +174,11 @@ fun WelcomeScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.extraLarge,
-                color = scheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                color = if (darkTheme) {
+                    scheme.surfaceContainerHigh
+                } else {
+                    scheme.surfaceContainerHigh.copy(alpha = 0.92f)
+                },
             ) {
                 Column(
                     Modifier.padding(ConveneSpacing.lg),
@@ -164,7 +192,7 @@ fun WelcomeScreen(
                     Text(
                         text = "Sign in with your Convene account to open the ops desk.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant,
+                        color = scheme.onSurface.copy(alpha = if (darkTheme) 0.78f else 0.72f),
                     )
                     PrimaryButton(
                         title = "Sign in",
@@ -180,9 +208,8 @@ fun WelcomeScreen(
     }
 
     if (showSignIn) {
-        ModalBottomSheet(
+        ConveneModalBottomSheet(
             onDismissRequest = { showSignIn = false },
-            sheetState = sheetState,
             containerColor = scheme.surface,
         ) {
             SignInSheet(

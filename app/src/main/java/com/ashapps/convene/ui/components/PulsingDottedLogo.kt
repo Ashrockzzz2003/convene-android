@@ -7,10 +7,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AltRoute
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -34,9 +35,12 @@ fun PulsingDottedLogo(
     diameter: Dp = 116.dp,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val darkTheme = isSystemInDarkTheme()
     val brandColors = remember(scheme) {
         listOf(scheme.primary, scheme.error, scheme.tertiary, scheme.secondary)
     }
+    // Dark surfaces mute translucent dots — keep a higher floor so the ring stays visible.
+    val minDotAlpha = if (darkTheme) 0.55f else 0.25f
     val iconTint = scheme.primary
     val transition = rememberInfiniteTransition(label = "logo")
     val phase by transition.animateFloat(
@@ -69,14 +73,14 @@ fun PulsingDottedLogo(
                 val color: Color = brandColors[index % brandColors.size]
                 val scale = 0.75f + 0.6f * intensity
                 drawCircle(
-                    color = color.copy(alpha = 0.25f + 0.75f * intensity),
+                    color = color.copy(alpha = minDotAlpha + (1f - minDotAlpha) * intensity),
                     radius = dotSize / 2f * scale,
                     center = Offset(x, y),
                 )
             }
         }
         Icon(
-            imageVector = Icons.Filled.AltRoute,
+            imageVector = Icons.AutoMirrored.Filled.AltRoute,
             contentDescription = null,
             tint = iconTint,
             modifier = Modifier.size(diameter * 0.3f),

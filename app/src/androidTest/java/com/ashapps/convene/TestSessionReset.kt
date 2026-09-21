@@ -10,6 +10,8 @@ fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.res
 ) {
     runOnIdle { session.signOut() }
     waitForIdle()
+    // Mirror MainActivity teardown when the compose LaunchedEffect may not have run yet.
+    runOnIdle { session.discardCredentials() }
     waitUntil(timeoutMillis = 10_000) {
         onAllNodes(hasText("Sign in", substring = true, ignoreCase = true), useUnmergedTree = true)
             .fetchSemanticsNodes()
