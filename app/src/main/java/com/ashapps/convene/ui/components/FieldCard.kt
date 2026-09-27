@@ -61,7 +61,12 @@ fun FieldRow(
             },
         )
         Spacer(Modifier.width(ConveneSpacing.md))
-        content()
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            content()
+        }
     }
 }
 

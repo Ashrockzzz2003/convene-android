@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.ui.components.DetailCallout
@@ -107,7 +106,7 @@ fun ForgotPasswordSheet(
                             onValueChange = viewModel::setNewPassword,
                             placeholder = "New password",
                             testTag = "forgot_password_field",
-                            visualTransformation = PasswordVisualTransformation(),
+                            isPassword = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         )
                     }
