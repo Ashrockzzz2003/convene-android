@@ -38,6 +38,7 @@ import com.ashapps.convene.ui.components.DetailPrimaryAction
 import com.ashapps.convene.ui.components.DetailSectionLabel
 import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.StatusTone
+import com.ashapps.convene.ui.components.rememberJobRefresh
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import com.ashapps.convene.ui.util.formatDayTime
 
@@ -53,11 +54,14 @@ fun NotifyScreen(
     var to by remember { mutableStateOf("Involved staff") }
     var cc by remember { mutableStateOf("") }
     LaunchedEffect(scope) { viewModel.load(scope) }
+    val refresh = rememberJobRefresh { viewModel.load(scope) }
 
     ConveneDetailScaffold(
         title = "Ops › Notify",
         onBack = onBack,
         subtitle = scope.type.name.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase),
+        onRefresh = refresh.onRefresh,
+        refreshing = refresh.refreshing,
     ) { padding ->
         LazyColumn(
             Modifier.padding(padding),

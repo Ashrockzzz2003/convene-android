@@ -135,6 +135,8 @@ fun FinanceHomeScreen(
     ConveneRootScaffold(
         title = "Finance",
         subtitle = if (tab == 0) "Procurements" else "Bills",
+        onRefresh = { viewModel.load() },
+        refreshing = state.loading,
         actions = { DeskChromeActions(onStaff = onStaff, onAccount = onAccount) },
         floatingActionButton = {
             if (tab == 0) {

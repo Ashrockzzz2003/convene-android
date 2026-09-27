@@ -59,6 +59,8 @@ fun AllEventsScreen(
         title = "Hub › Events",
         onBack = onBack,
         subtitle = "${events.size} scheduled",
+        onRefresh = { viewModel.load() },
+        refreshing = state.refreshing,
         actions = {
             IconButton(
                 onClick = { if (canCreateEvent) showCreate = true },

@@ -83,6 +83,8 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
         title = "Hub › Staff",
         onBack = onBack,
         subtitle = "Directory",
+        onRefresh = { viewModel.load() },
+        refreshing = state.loading,
         floatingActionButton = {
             ConveneCreateFab(
                 onClick = {

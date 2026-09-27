@@ -74,6 +74,8 @@ fun StaffAssignmentsScreen(
         title = "Ops › Staff",
         onBack = onBack,
         subtitle = type.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase),
+        onRefresh = { viewModel.refresh() },
+        refreshing = state.loading,
         floatingActionButton = {
             ConveneCreateFab(
                 onClick = {

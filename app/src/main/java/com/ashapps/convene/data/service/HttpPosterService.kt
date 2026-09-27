@@ -9,12 +9,15 @@ import com.ashapps.convene.data.model.PosterDraft
 import com.ashapps.convene.data.model.PosterStatus
 import com.ashapps.convene.data.model.PosterType
 import com.ashapps.convene.data.remote.AddPosterReviewersRequest
+import com.ashapps.convene.data.remote.ConfirmAttachmentRequest
 import com.ashapps.convene.data.remote.CreatePosterRequest
-import com.ashapps.convene.data.remote.MultipartHelper
+import com.ashapps.convene.data.remote.ObjectStoreUploader
 import com.ashapps.convene.data.remote.PatchPosterRequest
 import com.ashapps.convene.data.remote.PosterApi
 import com.ashapps.convene.data.remote.PosterCommentRequest
+import com.ashapps.convene.data.remote.PresignAttachmentRequest
 import com.ashapps.convene.data.remote.RejectPosterRequest
+import com.ashapps.convene.data.remote.requireDirectUploadSize
 import com.ashapps.convene.data.remote.toApiInstant
 import com.ashapps.convene.data.remote.toPoster
 import com.ashapps.convene.data.remote.toPosterAttachmentDownload
@@ -27,6 +30,7 @@ import javax.inject.Singleton
 class HttpPosterService @Inject constructor(
     private val posterApi: PosterApi,
     private val api: ApiHandler,
+    private val objectStore: ObjectStoreUploader,
 ) : PosterService {
 
     override suspend fun fetchPosters(
@@ -123,15 +127,38 @@ class HttpPosterService @Inject constructor(
         kind: PosterAttachmentKind,
         dimensions: String?,
     ): Poster = api.runCatching {
-        require(bytes.isNotEmpty()) { "File is empty." }
+        requireDirectUploadSize(bytes)
+        val contentType = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+        val dims = dimensions?.trim()?.ifBlank { null }
+        val lineageId = id.toString()
+        val presign = api.unwrap(
+            posterApi.presignAttachment(
+                id = lineageId,
+                body = PresignAttachmentRequest(
+                    name = fileName,
+                    kind = kind.name,
+                    contentType = contentType,
+                    dimensions = dims,
+                ),
+            ),
+        )
+        objectStore.put(
+            url = presign.url,
+            headers = presign.headers,
+            bytes = bytes,
+            fallbackContentType = contentType,
+        )
         api.unwrap(
-            posterApi.uploadAttachment(
-                id = id.toString(),
-                file = MultipartHelper.filePart(bytes, fileName, mimeType),
-                name = MultipartHelper.textPart(fileName),
-                kind = MultipartHelper.textPart(kind.name),
-                dimensions = dimensions?.trim()?.takeIf { it.isNotBlank() }
-                    ?.let { MultipartHelper.textPart(it) },
+            posterApi.confirmAttachment(
+                id = lineageId,
+                body = ConfirmAttachmentRequest(
+                    attachmentId = presign.attachmentId,
+                    storageKey = presign.storageKey,
+                    name = fileName,
+                    kind = kind.name,
+                    contentType = contentType,
+                    dimensions = dims,
+                ),
             ),
         ).toPoster()
     }

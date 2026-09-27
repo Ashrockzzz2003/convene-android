@@ -12,14 +12,17 @@ import com.ashapps.convene.data.model.FinanceWorkflowStatus
 import com.ashapps.convene.data.model.Money
 import com.ashapps.convene.data.model.ProcurementDraft
 import com.ashapps.convene.data.model.StageAssignee
+import com.ashapps.convene.data.remote.ConfirmBillRequest
 import com.ashapps.convene.data.remote.CreateProcurementRequest
-import com.ashapps.convene.data.remote.MultipartHelper
+import com.ashapps.convene.data.remote.ObjectStoreUploader
 import com.ashapps.convene.data.remote.PatchProcurementRequest
 import com.ashapps.convene.data.remote.ProcurementApi
 import com.ashapps.convene.data.remote.PosterCommentRequest
+import com.ashapps.convene.data.remote.PresignBillRequest
 import com.ashapps.convene.data.remote.RejectPosterRequest
 import com.ashapps.convene.data.remote.StageAssigneeDto
 import com.ashapps.convene.data.remote.SubmitProcurementRequest
+import com.ashapps.convene.data.remote.requireDirectUploadSize
 import com.ashapps.convene.data.remote.toFinanceBill
 import com.ashapps.convene.data.remote.toFinanceComment
 import com.ashapps.convene.data.remote.toFinanceProcurement
@@ -62,6 +65,7 @@ interface FinanceService {
 class HttpFinanceService @Inject constructor(
     private val procurementApi: ProcurementApi,
     private val api: ApiHandler,
+    private val objectStore: ObjectStoreUploader,
 ) : FinanceService {
 
     override suspend fun fetchProcurements(): List<FinanceProcurement> = api.runCatching {
@@ -164,11 +168,34 @@ class HttpFinanceService @Inject constructor(
     }
 
     override suspend fun uploadBill(draft: BillUploadDraft): FinanceBill = api.runCatching {
+        requireDirectUploadSize(draft.bytes)
+        val fileType = draft.mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+        val procurementId = draft.procurementId.toString()
+        val presign = api.unwrap(
+            procurementApi.presignBill(
+                id = procurementId,
+                body = PresignBillRequest(
+                    fileName = draft.fileName,
+                    fileType = fileType,
+                    amountCents = draft.amountCents,
+                ),
+            ),
+        )
+        objectStore.put(
+            url = presign.url,
+            headers = presign.headers,
+            bytes = draft.bytes,
+            fallbackContentType = fileType,
+        )
         api.unwrap(
-            procurementApi.uploadBill(
-                id = draft.procurementId.toString(),
-                file = MultipartHelper.filePart(draft.bytes, draft.fileName, draft.mimeType),
-                amountCents = draft.amountCents?.let { MultipartHelper.textPart(it.toString()) },
+            procurementApi.confirmBill(
+                id = procurementId,
+                body = ConfirmBillRequest(
+                    billId = presign.billId,
+                    fileName = draft.fileName,
+                    fileType = fileType,
+                    amountCents = draft.amountCents,
+                ),
             ),
         ).toFinanceBill()
     }

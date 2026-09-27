@@ -4,6 +4,7 @@ package com.ashapps.convene.ui.hub
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ashapps.convene.ui.components.ConvenePullRefresh
 import com.ashapps.convene.ui.components.ConveneRootScaffold
 import com.ashapps.convene.ui.components.DetailCallout
 import com.ashapps.convene.ui.components.DetailHeroCard
@@ -76,12 +76,14 @@ fun HubScreen(
     ConveneRootScaffold(
         title = "Hub",
         subtitle = "Venues & events",
+        onRefresh = viewModel::load,
+        refreshing = state.refreshing,
         actions = {
             IconButton(onStaff) { Icon(Icons.Default.People, "Staff directory") }
             IconButton(onAccount) { Icon(Icons.Default.Person, "Account") }
         },
     ) { padding ->
-        ConvenePullRefresh(state.refreshing, viewModel::load, Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(
                 contentPadding = PaddingValues(ConveneSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),

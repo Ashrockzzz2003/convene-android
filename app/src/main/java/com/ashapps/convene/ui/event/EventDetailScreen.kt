@@ -50,6 +50,7 @@ import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.OpsSection
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.aclDimmed
+import com.ashapps.convene.ui.components.rememberJobRefresh
 import com.ashapps.convene.ui.hub.HubViewModel
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import com.ashapps.convene.ui.util.formatDayTime
@@ -67,10 +68,15 @@ fun EventDetailScreen(
     onPosters: () -> Unit = {},
     onProposePoster: () -> Unit = {},
     canEditEvent: Boolean = false,
+    onRefreshEntries: () -> Unit = {},
     viewModel: HubViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val current = state.events.firstOrNull { it.event.id == item.event.id } ?: item
+    val refresh = rememberJobRefresh {
+        onRefreshEntries()
+        viewModel.refreshEvent(item.event.id)
+    }
     var showEdit by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showAddSpeaker by remember { mutableStateOf(false) }
@@ -81,6 +87,8 @@ fun EventDetailScreen(
         title = "Hub › Event",
         onBack = onBack,
         subtitle = current.venueName,
+        onRefresh = refresh.onRefresh,
+        refreshing = refresh.refreshing,
         actions = {
             IconButton(
                 onClick = { if (canEditEvent) showEdit = true },

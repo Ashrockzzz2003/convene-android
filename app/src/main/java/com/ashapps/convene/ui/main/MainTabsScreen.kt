@@ -7,21 +7,14 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,8 +32,6 @@ import com.ashapps.convene.ui.accommodation.PoolDetailScreen
 import com.ashapps.convene.ui.accommodation.RoomDetailScreen
 import com.ashapps.convene.ui.accommodation.StayHomeScreen
 import com.ashapps.convene.ui.accommodation.StayViewModel
-import com.ashapps.convene.ui.components.ConveneRootScaffold
-import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.event.AllEventsScreen
 import com.ashapps.convene.ui.event.EventDetailScreen
 import com.ashapps.convene.ui.event.EventEntriesScreen
@@ -60,37 +51,13 @@ import com.ashapps.convene.ui.staff.StaffAssignmentsScreen
 import com.ashapps.convene.ui.staff.StaffDirectoryScreen
 import com.ashapps.convene.ui.status.StatusTimelineEditorScreen
 import com.ashapps.convene.ui.transport.CabsAdminScreen
+import com.ashapps.convene.ui.transport.GuestHomeScreen
 import com.ashapps.convene.ui.transport.TransportDetailScreen
 import com.ashapps.convene.ui.transport.TransportViewModel
 import com.ashapps.convene.ui.venue.AllVenuesScreen
 import com.ashapps.convene.ui.venue.VenueDetailScreen
 import java.util.UUID
 
-@Composable
-private fun GuestHomeScreen(
-    onAccount: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ConveneRootScaffold(
-        title = "Convene",
-        subtitle = "Guest",
-        actions = {
-            IconButton(onClick = onAccount) {
-                Icon(Icons.Default.Person, contentDescription = "Account")
-            }
-        },
-        modifier = modifier,
-    ) { padding ->
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentAlignment = Alignment.Center,
-        ) {
-            EmptyState("No desk memberships yet. Self-serve tools will appear here.")
-        }
-    }
-}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainTabsScreen(
@@ -158,7 +125,6 @@ fun MainTabsScreen(
     val entriesViewModel: EventEntriesViewModel = hiltViewModel()
     val hubState by hubViewModel.state.collectAsStateWithLifecycle()
     val transportState by transportViewModel.state.collectAsStateWithLifecycle()
-    val tasks = transportState.tasks
     val stayState by stayViewModel.state.collectAsStateWithLifecycle()
     val financeState by financeViewModel.state.collectAsStateWithLifecycle()
     val posterState by postersViewModel.state.collectAsStateWithLifecycle()
@@ -310,6 +276,7 @@ fun MainTabsScreen(
                                 )
                             },
                             canEditEvent = canEventWrite,
+                            onRefreshEntries = { entriesViewModel.load(UUID.fromString(key.id)) },
                             viewModel = hubViewModel,
                         )
                     }
@@ -325,6 +292,7 @@ fun MainTabsScreen(
                         onAddRegistered = entriesViewModel::addRegistered,
                         onUpdate = entriesViewModel::update,
                         onRemove = entriesViewModel::remove,
+                        onRefresh = { entriesViewModel.load(id) },
                     )
                 }
                 entry<VenuePosters> { key ->
@@ -410,19 +378,13 @@ fun MainTabsScreen(
                     )
                 }
                 entry<TransportDetail> { key ->
-                    tasks.firstOrNull { it.id.toString() == key.id }?.let { task ->
+                    transportState.requests.firstOrNull { it.id.toString() == key.id }?.let { request ->
                         TransportDetailScreen(
-                            task = task,
+                            request = request,
+                            viewModel = transportViewModel,
                             onBack = { transportStack.removeLastOrNull() },
-                            onAssign = { transportViewModel.assign(task.id, it) },
-                            onClearAllotment = { transportViewModel.clearAllotment(task.id) },
-                            onComplete = { transportViewModel.complete(task.id) },
-                            onCancel = { transportViewModel.cancel(task.id) },
-                            onReopenAsNew = { transportViewModel.reopenAsNew(task.id) },
-                            onReopenAsAllotted = { transportViewModel.reopenAsAllotted(task.id) },
-                            canAllot = transportState.canAllot,
-                            onStatus = { transportStack.add(StatusTimeline(StatusTargetType.TRANSPORT.name, task.id.toString())) },
-                            onNotify = { transportStack.add(NotifyTarget(StatusTargetType.TRANSPORT.name, task.id.toString())) },
+                            onStatus = { transportStack.add(StatusTimeline(StatusTargetType.TRANSPORT.name, request.id.toString())) },
+                            onNotify = { transportStack.add(NotifyTarget(StatusTargetType.TRANSPORT.name, request.id.toString())) },
                         )
                     }
                 }
@@ -511,6 +473,7 @@ fun MainTabsScreen(
                             onRemoveComment = { financeViewModel.removeComment(item.id, it) },
                             onOpenBill = { financeStack.add(BillDetail(it.toString())) },
                             onUploadBill = { financeViewModel.uploadBill(it) },
+                            onRefresh = { financeViewModel.loadProcurement(id) },
                         )
                     }
                 }
@@ -543,6 +506,7 @@ fun MainTabsScreen(
                             onReject = { financeViewModel.rejectBill(bill.id, it) },
                             onDelete = { financeViewModel.deleteBill(bill.id) },
                             onOpenProcurement = { financeStack.add(ProcurementDetail(it.toString())) },
+                            onRefresh = { financeViewModel.loadBill(id) },
                         )
                     }
                 }
@@ -594,6 +558,7 @@ fun MainTabsScreen(
                             },
                             onAddReviewers = { postersViewModel.addReviewers(poster.id, it) },
                             onRemoveReviewer = { postersViewModel.removeReviewer(poster.id, it) },
+                            onRefresh = { postersViewModel.loadDetail(id) },
                             onRefreshAttachment = { attachmentId, onUrl ->
                                 postersViewModel.refreshAttachment(poster.id, attachmentId) { download ->
                                     onUrl(download.downloadUrl)

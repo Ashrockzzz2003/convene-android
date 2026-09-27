@@ -14,6 +14,8 @@ fun DetailContentScaffold(
     title: String,
     onBack: () -> Unit,
     subtitle: String? = null,
+    onRefresh: (() -> Unit)? = null,
+    refreshing: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -21,6 +23,8 @@ fun DetailContentScaffold(
         title = title,
         onBack = onBack,
         subtitle = subtitle,
+        onRefresh = onRefresh,
+        refreshing = refreshing,
         actions = actions,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {

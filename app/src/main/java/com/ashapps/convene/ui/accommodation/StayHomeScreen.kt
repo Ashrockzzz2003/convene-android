@@ -103,6 +103,8 @@ fun StayHomeScreen(
     ConveneRootScaffold(
         title = "Stay",
         subtitle = "Accommodation",
+        onRefresh = { viewModel.refresh() },
+        refreshing = state.loading,
         actions = { DeskChromeActions(onStaff = onStaff, onAccount = onAccount) },
     ) { padding ->
         LazyColumn(

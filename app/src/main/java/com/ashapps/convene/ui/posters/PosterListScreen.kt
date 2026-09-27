@@ -175,6 +175,8 @@ fun PosterListScreen(
             title = title,
             onBack = onBack,
             subtitle = subtitle,
+            onRefresh = { viewModel.load() },
+            refreshing = state.loading,
             floatingActionButton = fab,
             content = body,
         )
@@ -182,6 +184,8 @@ fun PosterListScreen(
         ConveneRootScaffold(
             title = title,
             subtitle = subtitle,
+            onRefresh = { viewModel.load() },
+            refreshing = state.loading,
             actions = { DeskChromeActions(onStaff = onStaff, onAccount = onAccount) },
             floatingActionButton = fab,
             content = body,

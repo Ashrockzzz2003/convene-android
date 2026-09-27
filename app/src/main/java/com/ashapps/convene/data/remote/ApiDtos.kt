@@ -219,21 +219,48 @@ data class TransportSelfData(
 data class ApiTransportDto(
     val id: String,
     @SerialName("org_id") val orgId: String? = null,
-    val status: String,
+    @SerialName("derived_status") val derivedStatus: String? = null,
     @SerialName("requester_user_id") val requesterUserId: String? = null,
     @SerialName("guest_name") val guestName: String,
     @SerialName("guest_email") val guestEmail: String? = null,
     val notes: String? = null,
-    @SerialName("pickup_location") val pickupLocation: String,
-    @SerialName("pickup_maps_url") val pickupMapsUrl: String? = null,
-    @SerialName("expected_at") val expectedAt: String? = null,
-    val fleet: ApiTransportFleetDto? = null,
-    @SerialName("cancellation_reason") val cancellationReason: String? = null,
+    val pickup: ApiTransportLegDto? = null,
+    val drop: ApiTransportLegDto? = null,
     @SerialName("staff_allotments") val staffAllotments: List<ApiTransportStaffDto> = emptyList(),
     @SerialName("latest_status") val latestStatus: ApiTransportLatestStatusDto? = null,
     @SerialName("provisional_password") val provisionalPassword: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ApiTransportLegDto(
+    val status: String,
+    val location: String,
+    @SerialName("campus_location") val campusLocation: String? = null,
+    @SerialName("maps_url") val mapsUrl: String? = null,
+    @SerialName("expected_at") val expectedAt: String? = null,
+    @SerialName("cab_type") val cabType: String? = null,
+    val fleet: ApiTransportFleetDto? = null,
+    @SerialName("distance_km") val distanceKm: Double? = null,
+    @SerialName("cancellation_reason") val cancellationReason: String? = null,
+    @SerialName("change_request") val changeRequest: ApiTransportChangeRequestDto? = null,
+)
+
+@Serializable
+data class ApiTransportChangeRequestDto(
+    val intent: String,
+    val message: String,
+    @SerialName("proposed_schedule") val proposedSchedule: ScheduleTransportLeg? = null,
+    @SerialName("requested_at") val requestedAt: String? = null,
+)
+
+@Serializable
+data class CreateChangeRequestBody(
+    val leg: String,
+    val intent: String,
+    val message: String,
+    @SerialName("proposed_schedule") val proposedSchedule: ScheduleTransportLeg? = null,
 )
 
 @Serializable
@@ -266,23 +293,36 @@ data class CreateTransportRequest(
     @SerialName("guest_name") val guestName: String,
     @SerialName("guest_email") val guestEmail: String? = null,
     val notes: String? = null,
-    @SerialName("pickup_location") val pickupLocation: String,
-    @SerialName("pickup_maps_url") val pickupMapsUrl: String? = null,
+    val pickup: ScheduleTransportLeg? = null,
+    val drop: ScheduleTransportLeg? = null,
+)
+
+@Serializable
+data class ScheduleTransportLeg(
+    val location: String,
     @SerialName("expected_at") val expectedAt: String,
+    @SerialName("maps_url") val mapsUrl: String? = null,
+    @SerialName("campus_location") val campusLocation: String? = null,
 )
 
 @Serializable
 data class AllotTransportRequest(
+    val leg: String,
+    @SerialName("cab_type") val cabType: String,
     @SerialName("registration_number") val registrationNumber: String,
     @SerialName("driver_name") val driverName: String,
     @SerialName("driver_contact") val driverContact: String,
     @SerialName("car_model") val carModel: String,
 )
 
+/** Always targets one [leg]; send only the fields for the change being made. */
 @Serializable
 data class PatchTransportRequest(
-    val status: String,
+    val leg: String,
+    val status: String? = null,
     @SerialName("cancellation_reason") val cancellationReason: String? = null,
+    @SerialName("distance_km") val distanceKm: Double? = null,
+    val schedule: ScheduleTransportLeg? = null,
 )
 
 // --- Accommodation / Stay ---
@@ -832,5 +872,62 @@ data class StageAssigneeDto(
 data class SubmitProcurementRequest(
     @SerialName("stage_assignees") val stageAssignees: List<StageAssigneeDto>,
     @SerialName("optional_reviewer_ids") val optionalReviewerIds: List<String>? = null,
+)
+
+@Serializable
+data class PresignBillRequest(
+    @SerialName("file_name") val fileName: String,
+    @SerialName("file_type") val fileType: String,
+    @SerialName("amount_cents") val amountCents: Long? = null,
+)
+
+@Serializable
+data class PresignBillResponse(
+    @SerialName("bill_id") val billId: String,
+    @SerialName("storage_key") val storageKey: String? = null,
+    val url: String,
+    val method: String? = null,
+    val headers: Map<String, List<String>> = emptyMap(),
+    @SerialName("expires_at") val expiresAt: String? = null,
+)
+
+@Serializable
+data class ConfirmBillRequest(
+    @SerialName("bill_id") val billId: String,
+    @SerialName("file_name") val fileName: String,
+    @SerialName("file_type") val fileType: String,
+    @SerialName("amount_cents") val amountCents: Long? = null,
+)
+
+@Serializable
+data class PresignAttachmentRequest(
+    val name: String,
+    val kind: String? = null,
+    @SerialName("content_type") val contentType: String? = null,
+    val dimensions: String? = null,
+)
+
+@Serializable
+data class PresignAttachmentResponse(
+    @SerialName("attachment_id") val attachmentId: String,
+    @SerialName("storage_key") val storageKey: String,
+    val url: String,
+    val method: String? = null,
+    val headers: Map<String, List<String>> = emptyMap(),
+    @SerialName("expires_at") val expiresAt: String? = null,
+    val name: String? = null,
+    val kind: String? = null,
+    @SerialName("content_type") val contentType: String? = null,
+    val dimensions: String? = null,
+)
+
+@Serializable
+data class ConfirmAttachmentRequest(
+    @SerialName("attachment_id") val attachmentId: String,
+    @SerialName("storage_key") val storageKey: String,
+    val name: String,
+    val kind: String? = null,
+    @SerialName("content_type") val contentType: String? = null,
+    val dimensions: String? = null,
 )
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ashapps.convene.BuildConfig
 import com.ashapps.convene.di.ConveneSession
 import com.ashapps.convene.ui.components.DetailHeroCard
 import com.ashapps.convene.ui.components.DetailSecondaryAction
@@ -106,6 +108,11 @@ fun AccountSheet(
                     icon = Icons.Outlined.Email,
                     label = "Email",
                     value = email.ifBlank { "—" },
+                )
+                ProfileInfoRow(
+                    icon = Icons.Outlined.Info,
+                    label = "App version",
+                    value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 )
                 Row(
                     Modifier.fillMaxWidth(),

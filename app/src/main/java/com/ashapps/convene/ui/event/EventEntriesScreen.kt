@@ -60,8 +60,10 @@ import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
 import com.ashapps.convene.ui.components.expressiveGroupShape
 import com.ashapps.convene.ui.components.groupToneForLabel
+import com.ashapps.convene.ui.components.rememberJobRefresh
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import java.util.UUID
+import kotlinx.coroutines.Job
 
 private data class EntryOrgGroup(
     val organization: String?,
@@ -77,7 +79,9 @@ fun EventEntriesScreen(
     onAddRegistered: (List<UUID>, String?) -> Unit,
     onUpdate: (UUID, EventEntryDraft) -> Unit,
     onRemove: (UUID) -> Unit,
+    onRefresh: () -> Job? = { null },
 ) {
+    val refresh = rememberJobRefresh(onRefresh)
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<EventEntry?>(null) }
     var kindFilter by remember { mutableStateOf<EntryKind?>(null) }
@@ -109,6 +113,8 @@ fun EventEntriesScreen(
         title = "Event › Entries",
         onBack = onBack,
         subtitle = "Check-in desk",
+        onRefresh = refresh.onRefresh,
+        refreshing = refresh.refreshing,
         floatingActionButton = {
             ConveneCreateFab(
                 onClick = { showAdd = true },

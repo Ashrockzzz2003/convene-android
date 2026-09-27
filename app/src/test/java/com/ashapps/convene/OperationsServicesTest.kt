@@ -48,36 +48,136 @@ class OperationsServicesTest {
         assertFalse(service.fetchEntries(eventId).any { it.id == entry.id })
     }
 
-    @Test fun transportAssignCompleteAndCancel() = runTest {
+    @Test fun transportLegsAssignCompleteCancelAndScheduleDrop() = runTest {
         val service = MockTransportService()
-        val newTask = service.fetchTransportTasks().first { it.status == TransportRequestStatus.NEW }
-        service.assignFleet(newTask.id, TransportFleetAssignment("TN 01 AA 0001", "Driver", "9000000000", "Sedan"))
-        assertEquals(TransportRequestStatus.ALLOTTED, service.fetchTransportTask(newTask.id).status)
+        val pickup = TransportLeg.PICKUP
+        val fleet = TransportFleetAssignment("TN 01 AA 0001", "Driver", "9000000000", "Sedan")
+        val request = service.fetchRequests().first { it.pickup?.status == LegStatus.SCHEDULED && it.drop == null }
+        fun leg(r: CabRequest, which: TransportLeg) = requireNotNull(r.leg(which))
 
-        service.assignFleet(
-            newTask.id,
-            TransportFleetAssignment("TN 01 AA 0002", "Driver 2", "9000000001", "Innova"),
+        service.allot(request.id, pickup, CabType.COLLEGE, fleet)
+        var current = service.fetchRequest(request.id)
+        assertEquals(LegStatus.ALLOTTED, leg(current, pickup).status)
+        assertEquals(CabType.COLLEGE, leg(current, pickup).cabType)
+
+        service.unallot(request.id, pickup)
+        current = service.fetchRequest(request.id)
+        assertEquals(LegStatus.SCHEDULED, leg(current, pickup).status)
+        assertNull(leg(current, pickup).fleet)
+
+        service.allot(request.id, pickup, CabType.PRIVATE, fleet)
+        service.cancel(request.id, pickup, "Guest delayed")
+        current = service.fetchRequest(request.id)
+        assertEquals(LegStatus.CANCELLED, leg(current, pickup).status)
+        assertEquals(TransportDerivedStatus.CANCELLED, current.status)
+
+        service.reopen(request.id, pickup, keepCab = true)
+        assertEquals(LegStatus.ALLOTTED, leg(service.fetchRequest(request.id), pickup).status)
+
+        val zeroKm = runCatching { service.complete(request.id, pickup, 0.0) }.exceptionOrNull()
+        assertTrue(zeroKm is IllegalArgumentException)
+        service.complete(request.id, pickup, 24.5)
+        current = service.fetchRequest(request.id)
+        assertEquals(LegStatus.DONE, leg(current, pickup).status)
+        assertEquals(24.5, leg(current, pickup).distanceKm!!, 0.0)
+        assertEquals(TransportDerivedStatus.COMPLETED, current.status)
+
+        service.schedule(
+            request.id,
+            TransportLeg.DROP,
+            LegSchedule(TransportLocation.AB3_FRONT_DESK, System.currentTimeMillis() + 86_400_000),
         )
-        assertEquals("TN 01 AA 0002", service.fetchTransportTask(newTask.id).fleet?.registrationNumber)
+        current = service.fetchRequest(request.id)
+        assertEquals(LegStatus.SCHEDULED, leg(current, TransportLeg.DROP).status)
+        assertEquals(TransportDerivedStatus.OPEN, current.status)
+    }
 
-        service.clearAllotment(newTask.id)
-        assertEquals(TransportRequestStatus.NEW, service.fetchTransportTask(newTask.id).status)
-        assertNull(service.fetchTransportTask(newTask.id).fleet)
+    @Test fun guestSelfBookingAllowsOneActiveRequestAndFollowsDeskChanges() = runTest {
+        val service = MockTransportService()
+        assertNull(service.fetchMine())
 
-        service.assignFleet(newTask.id, TransportFleetAssignment("TN 01 AA 0001", "Driver", "9000000000", "Sedan"))
-        service.cancelRequest(newTask.id, "Guest delayed")
-        assertEquals(TransportRequestStatus.CANCELLED, service.fetchTransportTask(newTask.id).status)
+        val draft = CabRequestDraft(
+            guestName = "Meera",
+            guestEmail = "",
+            pickup = LegSchedule(TransportLocation.AIRPORT, System.currentTimeMillis() + 3_600_000),
+        )
+        val mine = service.createMine(draft)
+        assertEquals(LegStatus.SCHEDULED, mine.pickup!!.status)
+        assertEquals(mine.id, service.fetchMine()!!.id)
+        assertTrue(service.fetchRequests().any { it.id == mine.id })
 
-        service.reopenAsNew(newTask.id)
-        assertEquals(TransportRequestStatus.NEW, service.fetchTransportTask(newTask.id).status)
+        val second = runCatching { service.createMine(draft) }.exceptionOrNull()
+        assertTrue(second is IllegalArgumentException)
 
-        service.assignFleet(newTask.id, TransportFleetAssignment("TN 01 AA 0001", "Driver", "9000000000", "Sedan"))
-        service.cancelRequest(newTask.id, "Again")
-        service.reopenAsAllotted(newTask.id)
-        assertEquals(TransportRequestStatus.ALLOTTED, service.fetchTransportTask(newTask.id).status)
+        val fleet = TransportFleetAssignment("TN 01 AA 0001", "Kumar", "9000000000", "Innova")
+        service.allot(mine.id, TransportLeg.PICKUP, CabType.COLLEGE, fleet)
+        assertEquals("Kumar", service.fetchMine()!!.pickup!!.fleet!!.driverName)
 
-        service.completeRequest(newTask.id)
-        assertEquals(TransportRequestStatus.DONE, service.fetchTransportTask(newTask.id).status)
+        service.complete(mine.id, TransportLeg.PICKUP, 30.0)
+        assertNull(service.fetchMine())
+        assertEquals(LegStatus.SCHEDULED, service.createMine(draft).pickup!!.status)
+    }
+
+    @Test fun guestCanAddMoveAndCancelLegsUntilADriverIsAssigned() = runTest {
+        val service = MockTransportService()
+        val hour = 3_600_000L
+        val start = System.currentTimeMillis()
+        val mine = service.createMine(
+            CabRequestDraft(guestName = "Meera", guestEmail = "", pickup = LegSchedule(TransportLocation.AIRPORT, start + hour)),
+        )
+
+        val withDrop = service.scheduleMine(TransportLeg.DROP, LegSchedule(TransportLocation.RAILWAY_STATION, start + 48 * hour))
+        assertEquals(LegStatus.SCHEDULED, withDrop.drop!!.status)
+        assertEquals(TransportLocation.RAILWAY_STATION, withDrop.drop!!.location)
+
+        val moved = service.scheduleMine(TransportLeg.PICKUP, LegSchedule(TransportLocation.AIRPORT, start + 2 * hour))
+        assertEquals(start + 2 * hour, moved.pickup!!.expectedAt)
+
+        val fleet = TransportFleetAssignment("TN 01 AA 0001", "Kumar", "9000000000", "Innova")
+        service.allot(mine.id, TransportLeg.PICKUP, CabType.COLLEGE, fleet)
+        assertTrue(runCatching { service.cancelMine(TransportLeg.PICKUP, "Plans changed") }.exceptionOrNull() is IllegalArgumentException)
+
+        val dropCancelled = service.cancelMine(TransportLeg.DROP, "Plans changed")
+        assertEquals(LegStatus.CANCELLED, dropCancelled.drop!!.status)
+        assertEquals(LegStatus.SCHEDULED, service.scheduleMine(TransportLeg.DROP, LegSchedule(TransportLocation.AIRPORT, start + 50 * hour)).drop!!.status)
+    }
+
+    @Test fun guestChangeOfPlansOnAllottedLeg() = runTest {
+        val service = MockTransportService()
+        val hour = 3_600_000L
+        val start = System.currentTimeMillis()
+        val mine = service.createMine(
+            CabRequestDraft(guestName = "Meera", guestEmail = "", pickup = LegSchedule(TransportLocation.AIRPORT, start + hour)),
+        )
+        val fleet = TransportFleetAssignment("TN 01 AA 0001", "Kumar", "9000000000", "Innova")
+        service.allot(mine.id, TransportLeg.PICKUP, CabType.COLLEGE, fleet)
+
+        val asked = service.requestChangeMine(
+            TransportLeg.PICKUP,
+            ChangeRequestIntent.RESCHEDULE,
+            "Flight delayed",
+            LegSchedule(TransportLocation.AIRPORT, start + 3 * hour),
+        )
+        assertEquals(ChangeRequestIntent.RESCHEDULE, asked.pickup!!.changeRequest!!.intent)
+        assertEquals(LegStatus.ALLOTTED, asked.pickup!!.status)
+        assertEquals(start + 3 * hour, asked.pickup!!.changeRequest!!.proposedSchedule!!.expectedAt)
+
+        val replaced = service.requestChangeMine(
+            TransportLeg.PICKUP,
+            ChangeRequestIntent.CANCEL,
+            "Plans changed",
+        )
+        assertEquals(ChangeRequestIntent.CANCEL, replaced.pickup!!.changeRequest!!.intent)
+        assertNull(replaced.pickup!!.changeRequest!!.proposedSchedule)
+
+        val withdrawn = service.withdrawChangeMine(TransportLeg.PICKUP)
+        assertNull(withdrawn.pickup!!.changeRequest)
+        assertEquals(LegStatus.ALLOTTED, withdrawn.pickup!!.status)
+
+        service.requestChangeMine(TransportLeg.PICKUP, ChangeRequestIntent.CANCEL, "Never mind")
+        service.cancel(mine.id, TransportLeg.PICKUP, "Guest asked")
+        assertNull(service.fetchRequest(mine.id).pickup!!.changeRequest)
+        assertEquals(LegStatus.CANCELLED, service.fetchRequest(mine.id).pickup!!.status)
     }
 
     @Test fun stayFinanceAndPostersExposeStableSeeds() = runTest {

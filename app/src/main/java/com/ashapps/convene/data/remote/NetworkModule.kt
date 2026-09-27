@@ -61,13 +61,9 @@ object NetworkModule {
             .readTimeout(30, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val original = chain.request()
-                val contentType = original.body?.contentType()?.toString().orEmpty()
-                val isMultipart = contentType.startsWith("multipart/", ignoreCase = true)
                 val builder = original.newBuilder()
                     .header("Accept", "application/json")
-                if (!isMultipart) {
-                    builder.header("Content-Type", "application/json")
-                }
+                    .header("Content-Type", "application/json")
                 chain.proceed(builder.build())
             }
             .addInterceptor(logging)

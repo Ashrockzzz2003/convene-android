@@ -7,9 +7,12 @@ import com.ashapps.convene.access.AccessRules.Perm
 import com.ashapps.convene.access.AccessRules.can
 import com.ashapps.convene.access.AccessRules.canAllotTransport
 import com.ashapps.convene.api.ApiException
+import com.ashapps.convene.data.model.CabRequest
 import com.ashapps.convene.data.model.CabRequestDraft
-import com.ashapps.convene.data.model.CabTask
+import com.ashapps.convene.data.model.CabType
+import com.ashapps.convene.data.model.LegSchedule
 import com.ashapps.convene.data.model.TransportFleetAssignment
+import com.ashapps.convene.data.model.TransportLeg
 import com.ashapps.convene.data.remote.OrgCatalog
 import com.ashapps.convene.data.service.TransportService
 import com.ashapps.convene.di.ConveneSession
@@ -23,13 +26,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class TransportUiState(
-    val tasks: List<CabTask> = emptyList(),
+    val requests: List<CabRequest> = emptyList(),
     val canRequest: Boolean = false,
     val canAllot: Boolean = false,
     val loading: Boolean = true,
     val errorMessage: String? = null,
     /** One-time password when desk create provisioned a new user. */
     val provisionalPassword: String? = null,
+    /** Requests with a mutation in flight. */
+    val busyIds: Set<UUID> = emptySet(),
+    val creating: Boolean = false,
+    /** Short confirmation for a snackbar; cleared via [TransportViewModel.consumeNotice]. */
+    val notice: String? = null,
 )
 
 @HiltViewModel
@@ -47,148 +55,125 @@ class TransportViewModel @Inject constructor(
     fun load() = viewModelScope.launch {
         _state.update { it.copy(loading = true, errorMessage = null) }
         try {
-            val orgId = OrgCatalog.bySlug.getValue(OrgSlug.Transport)
-            val user = session.currentUser.value
-            val list = service.fetchTransportTasks()
+            refresh()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            _state.update {
+                it.copy(loading = false, errorMessage = error.userMessage("Couldn’t load transport requests."))
+            }
+        }
+    }
+
+    private suspend fun refresh() {
+        val orgId = OrgCatalog.bySlug.getValue(OrgSlug.Transport)
+        val user = session.currentUser.value
+        val list = service.fetchRequests()
+        _state.update {
+            it.copy(
+                requests = list,
+                canRequest = user?.can(Perm.TRANSPORT_REQUEST, orgId) == true,
+                canAllot = user?.canAllotTransport(orgId) == true,
+                loading = false,
+            )
+        }
+    }
+
+    fun create(draft: CabRequestDraft, onCreated: (UUID) -> Unit = {}) = viewModelScope.launch {
+        _state.update { it.copy(creating = true, errorMessage = null, provisionalPassword = null) }
+        try {
+            val result = service.create(draft)
             _state.update {
                 it.copy(
-                    tasks = list,
-                    canRequest = user?.can(Perm.TRANSPORT_REQUEST, orgId) == true,
-                    canAllot = user?.canAllotTransport(orgId) == true,
-                    loading = false,
+                    creating = false,
+                    provisionalPassword = result.provisionalPassword,
+                    notice = "${draft.guestName} added",
                 )
             }
+            refresh()
+            onCreated(result.requestId)
         } catch (error: CancellationException) {
             throw error
-        } catch (error: ApiException) {
+        } catch (error: Exception) {
             _state.update {
-                it.copy(loading = false, errorMessage = error.failure.userMessage)
-            }
-        } catch (_: Exception) {
-            _state.update {
-                it.copy(loading = false, errorMessage = "Couldn’t load transport requests.")
+                it.copy(creating = false, errorMessage = error.userMessage("Couldn’t create the request."))
             }
         }
     }
-
-    fun create(draft: CabRequestDraft) = viewModelScope.launch {
-        _state.update { it.copy(errorMessage = null, provisionalPassword = null) }
-        try {
-            val result = service.submitCabRequest(draft)
-            _state.update { it.copy(provisionalPassword = result.provisionalPassword) }
-            load()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: ApiException) {
-            _state.update { it.copy(errorMessage = error.failure.userMessage) }
-        } catch (_: Exception) {
-            _state.update { it.copy(errorMessage = "Couldn’t create cab request.") }
-        }
-    }
-
-    fun createAndAllot(draft: CabRequestDraft, assignment: TransportFleetAssignment) =
-        viewModelScope.launch {
-            _state.update { it.copy(errorMessage = null, provisionalPassword = null) }
-            try {
-                val result = service.createAndAllot(draft, assignment)
-                _state.update { it.copy(provisionalPassword = result.provisionalPassword) }
-                load()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: ApiException) {
-                _state.update { it.copy(errorMessage = error.failure.userMessage) }
-            } catch (_: Exception) {
-                _state.update { it.copy(errorMessage = "Couldn’t create and allot cab.") }
-            }
-        }
 
     fun dismissProvisionalPassword() {
         _state.update { it.copy(provisionalPassword = null) }
     }
 
-    fun assign(id: UUID, assignment: TransportFleetAssignment) = viewModelScope.launch {
+    fun consumeNotice() {
+        _state.update { it.copy(notice = null) }
+    }
+
+    fun clearError() {
         _state.update { it.copy(errorMessage = null) }
+    }
+
+    fun allot(
+        id: UUID,
+        leg: TransportLeg,
+        cabType: CabType,
+        fleet: TransportFleetAssignment,
+        onDone: () -> Unit = {},
+    ) = mutate(id, "${fleet.driverName} assigned to the ${leg.noun()}", "Couldn’t assign the cab.", onDone) {
+        service.allot(id, leg, cabType, fleet)
+    }
+
+    fun unallot(id: UUID, leg: TransportLeg) =
+        mutate(id, "Cab removed — ${leg.noun()} needs a cab again", "Couldn’t remove the cab.") {
+            service.unallot(id, leg)
+        }
+
+    fun complete(id: UUID, leg: TransportLeg, distanceKm: Double, onDone: () -> Unit = {}) =
+        mutate(id, "${leg.noun().replaceFirstChar { it.uppercase() }} completed", "Couldn’t complete the trip.", onDone) {
+            service.complete(id, leg, distanceKm)
+        }
+
+    fun cancel(id: UUID, leg: TransportLeg, reason: String, onDone: () -> Unit = {}) =
+        mutate(id, "${leg.noun().replaceFirstChar { it.uppercase() }} cancelled", "Couldn’t cancel the trip.", onDone) {
+            service.cancel(id, leg, reason)
+        }
+
+    fun reopen(id: UUID, leg: TransportLeg, keepCab: Boolean) =
+        mutate(id, "${leg.noun().replaceFirstChar { it.uppercase() }} reopened", "Couldn’t reopen the trip.") {
+            service.reopen(id, leg, keepCab)
+        }
+
+    fun schedule(id: UUID, leg: TransportLeg, schedule: LegSchedule, onDone: () -> Unit = {}) =
+        mutate(id, "${leg.noun().replaceFirstChar { it.uppercase() }} scheduled", "Couldn’t schedule the trip.", onDone) {
+            service.schedule(id, leg, schedule)
+        }
+
+    private fun mutate(
+        id: UUID,
+        success: String,
+        failure: String,
+        onDone: () -> Unit = {},
+        block: suspend () -> Unit,
+    ) = viewModelScope.launch {
+        if (id in _state.value.busyIds) return@launch
+        _state.update { it.copy(busyIds = it.busyIds + id, errorMessage = null) }
         try {
-            service.assignFleet(id, assignment)
-            load()
+            block()
+            refresh()
+            _state.update { it.copy(busyIds = it.busyIds - id, notice = success) }
+            onDone()
         } catch (error: CancellationException) {
             throw error
-        } catch (error: ApiException) {
-            _state.update { it.copy(errorMessage = error.failure.userMessage) }
-        } catch (_: Exception) {
-            _state.update { it.copy(errorMessage = "Couldn’t allot fleet.") }
+        } catch (error: Exception) {
+            _state.update {
+                it.copy(busyIds = it.busyIds - id, errorMessage = error.userMessage(failure))
+            }
         }
     }
 
-    fun clearAllotment(id: UUID) = viewModelScope.launch {
-        _state.update { it.copy(errorMessage = null) }
-        try {
-            service.clearAllotment(id)
-            load()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: ApiException) {
-            _state.update { it.copy(errorMessage = error.failure.userMessage) }
-        } catch (_: Exception) {
-            _state.update { it.copy(errorMessage = "Couldn’t clear allotment.") }
-        }
-    }
-
-    fun complete(id: UUID) = viewModelScope.launch {
-        _state.update { it.copy(errorMessage = null) }
-        try {
-            service.completeRequest(id)
-            load()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: ApiException) {
-            _state.update { it.copy(errorMessage = error.failure.userMessage) }
-        } catch (_: Exception) {
-            _state.update { it.copy(errorMessage = "Couldn’t complete request.") }
-        }
-    }
-
-    fun cancel(id: UUID) = viewModelScope.launch {
-        _state.update { it.copy(errorMessage = null) }
-        try {
-            service.cancelRequest(id, "Cancelled by transport desk")
-            load()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: ApiException) {
-            _state.update { it.copy(errorMessage = error.failure.userMessage) }
-        } catch (_: Exception) {
-            _state.update { it.copy(errorMessage = "Couldn’t cancel request.") }
-        }
-    }
-
-    fun reopenAsNew(id: UUID) = viewModelScope.launch {
-        _state.update { it.copy(errorMessage = null) }
-        try {
-            service.reopenAsNew(id)
-            load()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: ApiException) {
-            _state.update { it.copy(errorMessage = error.failure.userMessage) }
-        } catch (_: Exception) {
-            _state.update { it.copy(errorMessage = "Couldn’t re-open request.") }
-        }
-    }
-
-    fun reopenAsAllotted(id: UUID) = viewModelScope.launch {
-        _state.update { it.copy(errorMessage = null) }
-        try {
-            service.reopenAsAllotted(id)
-            load()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: ApiException) {
-            _state.update { it.copy(errorMessage = error.failure.userMessage) }
-        } catch (error: IllegalArgumentException) {
-            _state.update { it.copy(errorMessage = error.message) }
-        } catch (_: Exception) {
-            _state.update { it.copy(errorMessage = "Couldn’t restore allotment.") }
-        }
+    private fun Exception.userMessage(fallback: String): String = when (this) {
+        is ApiException -> failure.userMessage
+        is IllegalArgumentException -> message ?: fallback
+        else -> fallback
     }
 }

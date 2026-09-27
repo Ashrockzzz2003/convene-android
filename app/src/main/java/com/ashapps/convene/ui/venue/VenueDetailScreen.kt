@@ -73,6 +73,8 @@ fun VenueDetailScreen(
         title = "Hub › Venue",
         onBack = onBack,
         subtitle = current.venueType.name.replace('_', ' '),
+        onRefresh = { viewModel.load() },
+        refreshing = state.refreshing,
         actions = {
             IconButton(
                 onClick = { if (canEditVenue) showEdit = true },

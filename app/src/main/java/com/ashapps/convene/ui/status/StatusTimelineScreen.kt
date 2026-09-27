@@ -76,6 +76,8 @@ fun StatusTimelineEditorScreen(
         title = "Ops › Status",
         onBack = onBack,
         subtitle = type.replace('_', ' ').lowercase().replaceFirstChar(Char::uppercase),
+        onRefresh = { viewModel.refresh() },
+        refreshing = state.loading,
         floatingActionButton = {
             ConveneCreateFab(
                 onClick = { showAdd = true },

@@ -2,10 +2,13 @@ package com.ashapps.convene.ui.components
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -16,9 +19,79 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+
+private const val MIN_REFRESH_SPIN_MS = 900L
+
+/**
+ * Top-bar refresh for the page's data. Shows a spinner instead of the icon while
+ * [refreshing], and for at least [MIN_REFRESH_SPIN_MS] after a tap so fast reloads
+ * still read as feedback and repeated taps can't stack reloads.
+ */
+@Composable
+fun RefreshAction(
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+) {
+    var holding by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val busy = refreshing || holding
+    IconButton(
+        onClick = {
+            if (busy) return@IconButton
+            holding = true
+            onRefresh()
+            scope.launch {
+                delay(MIN_REFRESH_SPIN_MS)
+                holding = false
+            }
+        },
+        enabled = !busy,
+    ) {
+        if (busy) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+        }
+    }
+}
+
+class RefreshHandle(val refreshing: Boolean, val onRefresh: () -> Unit)
+
+/**
+ * For reloads that expose no loading flag: [start] returns the reload [Job] and the
+ * handle reports refreshing until it completes.
+ */
+@Composable
+fun rememberJobRefresh(start: () -> Job?): RefreshHandle {
+    var running by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val latestStart by rememberUpdatedState(start)
+    return RefreshHandle(running) {
+        val job = latestStart() ?: return@RefreshHandle
+        running = true
+        scope.launch {
+            job.join()
+            running = false
+        }
+    }
+}
 
 /**
  * Staff + account actions for vertical desks that do not sit under Hub.
@@ -50,8 +123,11 @@ fun ConveneRootScaffold(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    onRefresh: (() -> Unit)? = null,
+    refreshing: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -59,6 +135,7 @@ fun ConveneRootScaffold(
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = scheme.surface,
+        snackbarHost = snackbarHost,
         topBar = {
             MediumFlexibleTopAppBar(
                 title = {
@@ -76,7 +153,10 @@ fun ConveneRootScaffold(
                         )
                     }
                 },
-                actions = actions,
+                actions = {
+                    onRefresh?.let { RefreshAction(refreshing, it) }
+                    actions()
+                },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = scheme.surface,
@@ -104,8 +184,12 @@ fun ConveneDetailScaffold(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    onRefresh: (() -> Unit)? = null,
+    refreshing: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -113,6 +197,8 @@ fun ConveneDetailScaffold(
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = scheme.surface,
+        snackbarHost = snackbarHost,
+        bottomBar = bottomBar,
         topBar = {
             MediumFlexibleTopAppBar(
                 title = {
@@ -141,7 +227,10 @@ fun ConveneDetailScaffold(
                         )
                     }
                 },
-                actions = actions,
+                actions = {
+                    onRefresh?.let { RefreshAction(refreshing, it) }
+                    actions()
+                },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = scheme.surface,

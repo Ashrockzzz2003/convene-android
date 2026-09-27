@@ -32,31 +32,31 @@ android {
 
         // Live API by default. Instrumented tests override via TestApiFlagsModule.
         buildConfigField("boolean", "USE_MOCK_API", "false")
-        // Hosted Cloud Run (see .agents/handoffs/hosted-backend.md).
-        // `local` flavor overrides for emulator → host bridge.
+        // Temporary default: local API (emulator → host). `hosted` flavor keeps Cloud Run.
+        // See .agents/handoffs/hosted-backend.md.
         buildConfigField(
             "String",
             "API_BASE_URL",
-            "\"https://convene-api-u4i6xemyda-uc.a.run.app/api/v1/\"",
+            "\"http://10.0.2.2:8080/api/v1/\"",
         )
-        buildConfigField("boolean", "REWRITE_PRESIGNED_LOOPBACK", "false")
+        buildConfigField("boolean", "REWRITE_PRESIGNED_LOOPBACK", "true")
     }
 
     flavorDimensions += "backend"
     productFlavors {
-        create("hosted") {
+        create("local") {
             dimension = "backend"
             isDefault = true
-            // Inherits hosted URL from defaultConfig.
+            // Inherits local URL from defaultConfig.
         }
-        create("local") {
+        create("hosted") {
             dimension = "backend"
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"http://10.0.2.2:8080/api/v1/\"",
+                "\"https://convene-api-u4i6xemyda-uc.a.run.app/api/v1/\"",
             )
-            buildConfigField("boolean", "REWRITE_PRESIGNED_LOOPBACK", "true")
+            buildConfigField("boolean", "REWRITE_PRESIGNED_LOOPBACK", "false")
         }
     }
 

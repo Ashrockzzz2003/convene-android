@@ -42,6 +42,8 @@ fun AllVenuesScreen(
     DetailContentScaffold(
         title = "Hub › Venues",
         onBack = onBack,
+        onRefresh = { viewModel.load() },
+        refreshing = state.refreshing,
         actions = {
             IconButton(
                 onClick = { if (canCreateVenue) showCreate = true },

@@ -9,7 +9,10 @@ import com.ashapps.convene.data.model.ApprovalDecisionStatus
 import com.ashapps.convene.data.model.ApprovalReviewSummary
 import com.ashapps.convene.data.model.ApprovalReviewer
 import com.ashapps.convene.data.model.ApprovalReviewerKind
-import com.ashapps.convene.data.model.CabTask
+import com.ashapps.convene.data.model.CabRequest
+import com.ashapps.convene.data.model.CabType
+import com.ashapps.convene.data.model.CampusLocation
+import com.ashapps.convene.data.model.ChangeRequestIntent
 import com.ashapps.convene.data.model.EntryKind
 import com.ashapps.convene.data.model.EventEntry
 import com.ashapps.convene.data.model.EventSpeaker
@@ -22,7 +25,9 @@ import com.ashapps.convene.data.model.BillStatus
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.Money
 import com.ashapps.convene.data.model.OrgMembership
-import com.ashapps.convene.data.model.PickupLocation
+import com.ashapps.convene.data.model.LegChangeRequest
+import com.ashapps.convene.data.model.LegSchedule
+import com.ashapps.convene.data.model.LegStatus
 import com.ashapps.convene.data.model.Poster
 import com.ashapps.convene.data.model.PosterAttachment
 import com.ashapps.convene.data.model.PosterAttachmentDownload
@@ -49,8 +54,11 @@ import com.ashapps.convene.data.model.StatusSource
 import com.ashapps.convene.data.model.StatusTarget
 import com.ashapps.convene.data.model.StatusTargetType
 import com.ashapps.convene.data.model.StatusUpdateEntry
+import com.ashapps.convene.data.model.TransportDerivedStatus
 import com.ashapps.convene.data.model.TransportFleetAssignment
-import com.ashapps.convene.data.model.TransportRequestStatus
+import com.ashapps.convene.data.model.TransportLocation
+import com.ashapps.convene.data.model.TripLeg
+import com.ashapps.convene.data.model.deriveTransportStatus
 import com.ashapps.convene.data.model.User
 import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.data.model.VenueDetail
@@ -288,34 +296,74 @@ fun ApiTransportFleetDto.toFleet(): TransportFleetAssignment =
         carModel = carModel,
     )
 
-fun String?.toTransportStatus(): TransportRequestStatus = when (this?.uppercase()) {
-    "ALLOTTED" -> TransportRequestStatus.ALLOTTED
-    "DONE" -> TransportRequestStatus.DONE
-    "CANCELLED" -> TransportRequestStatus.CANCELLED
-    else -> TransportRequestStatus.NEW
+fun String?.toLegStatus(): LegStatus = when (this?.uppercase()) {
+    "ALLOTTED" -> LegStatus.ALLOTTED
+    "DONE" -> LegStatus.DONE
+    "CANCELLED" -> LegStatus.CANCELLED
+    else -> LegStatus.SCHEDULED
 }
 
-fun String?.toPickupLocation(): PickupLocation = when (this?.uppercase()) {
-    "RAILWAY_STATION" -> PickupLocation.RAILWAY_STATION
-    "GOOGLE_MAPS_URL" -> PickupLocation.GOOGLE_MAPS_URL
-    else -> PickupLocation.AIRPORT
+fun String?.toTransportLocation(): TransportLocation =
+    TransportLocation.entries.firstOrNull { it.name == this?.uppercase() } ?: TransportLocation.AIRPORT
+
+fun String?.toCampusLocation(): CampusLocation =
+    CampusLocation.entries.firstOrNull { it.name == this?.uppercase() } ?: CampusLocation.COLLEGE
+
+fun String?.toCabType(): CabType? = CabType.entries.firstOrNull { it.name == this?.uppercase() }
+
+fun ScheduleTransportLeg.toLegSchedule(): LegSchedule =
+    LegSchedule(
+        location = location.toTransportLocation(),
+        expectedAt = parseApiInstantMillis(expectedAt),
+        mapsUrl = mapsUrl?.takeIf { it.isNotBlank() },
+        campusLocation = campusLocation?.toCampusLocation(),
+    )
+
+fun String?.toChangeRequestIntent(): ChangeRequestIntent? = when (this?.uppercase()) {
+    "CANCEL" -> ChangeRequestIntent.CANCEL
+    "RESCHEDULE" -> ChangeRequestIntent.RESCHEDULE
+    else -> null
 }
 
-fun ApiTransportDto.toCabTask(): CabTask =
-    CabTask(
+fun ApiTransportChangeRequestDto.toLegChangeRequest(): LegChangeRequest? {
+    val intent = intent.toChangeRequestIntent() ?: return null
+    return LegChangeRequest(
+        intent = intent,
+        message = message.trim(),
+        proposedSchedule = proposedSchedule?.toLegSchedule(),
+        requestedAt = parseApiInstantMillis(requestedAt),
+    )
+}
+
+fun ApiTransportLegDto.toTripLeg(): TripLeg =
+    TripLeg(
+        status = status.toLegStatus(),
+        location = location.toTransportLocation(),
+        mapsUrl = mapsUrl?.takeIf { it.isNotBlank() },
+        expectedAt = parseApiInstantMillis(expectedAt),
+        campusLocation = campusLocation.toCampusLocation(),
+        cabType = cabType.toCabType(),
+        fleet = fleet?.toFleet(),
+        distanceKm = distanceKm,
+        cancellationReason = cancellationReason?.takeIf { it.isNotBlank() },
+        changeRequest = changeRequest?.toLegChangeRequest(),
+    )
+
+fun ApiTransportDto.toCabRequest(): CabRequest {
+    val pickupLeg = pickup?.toTripLeg()
+    val dropLeg = drop?.toTripLeg()
+    return CabRequest(
         id = UUID.fromString(id),
-        title = "Cab request — $guestName",
-        notes = notes,
         guestName = guestName,
         guestEmail = guestEmail,
+        notes = notes?.takeIf { it.isNotBlank() },
         orgId = orgId,
-        pickupLocation = pickupLocation.toPickupLocation(),
-        pickupMapsUrl = pickupMapsUrl,
-        expectedAt = parseApiInstantMillis(expectedAt),
-        status = status.toTransportStatus(),
-        fleet = fleet?.toFleet(),
-        cancellationReason = cancellationReason,
+        status = TransportDerivedStatus.entries.firstOrNull { it.name == derivedStatus?.uppercase() }
+            ?: deriveTransportStatus(pickupLeg, dropLeg),
+        pickup = pickupLeg,
+        drop = dropLeg,
     )
+}
 
 fun String?.toAccommodationPoolStatus(): AccommodationPoolStatus = when (this?.uppercase()) {
     "FILLING_FAST" -> AccommodationPoolStatus.FILLING_FAST

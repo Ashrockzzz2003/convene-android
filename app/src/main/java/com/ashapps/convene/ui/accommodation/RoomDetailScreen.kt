@@ -60,7 +60,13 @@ fun RoomDetailScreen(
     var showAssign by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
     val available = room.availableBeds > 0
-    DetailContentScaffold("Stay › Room", onBack, subtitle = room.floor) {
+    DetailContentScaffold(
+        "Stay › Room",
+        onBack,
+        subtitle = room.floor,
+        onRefresh = { viewModel.refresh() },
+        refreshing = state.loading,
+    ) {
         LazyColumn(
             contentPadding = PaddingValues(ConveneSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),

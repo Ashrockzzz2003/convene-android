@@ -44,6 +44,7 @@ import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.OpsSection
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
+import com.ashapps.convene.ui.components.rememberJobRefresh
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import java.util.UUID
 
@@ -58,10 +59,13 @@ fun PoolDetailScreen(
 ) {
     var showCreate by remember { mutableStateOf(false) }
     val openBeds = (pool.capacity - pool.allottedCount).coerceAtLeast(0)
+    val refresh = rememberJobRefresh { viewModel.refresh() }
     ConveneDetailScaffold(
         title = "Stay › Pool",
         onBack = onBack,
         subtitle = pool.location,
+        onRefresh = refresh.onRefresh,
+        refreshing = refresh.refreshing,
         floatingActionButton = {
             ConveneCreateFab(
                 onClick = { showCreate = true },

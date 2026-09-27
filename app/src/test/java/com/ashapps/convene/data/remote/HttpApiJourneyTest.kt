@@ -522,91 +522,235 @@ class HttpApiJourneyTest {
         val id = "0198c2d1-0000-7000-8000-000000000555"
         val service = HttpTransportService(transportApi, api)
 
-        server.enqueue(
-            MockResponse().setBody(
-                """{"data":{"requests":[{"id":"$id","org_id":"$transportOrg","status":"NEW",
-                "guest_name":"Meera","pickup_location":"AIRPORT",
-                "expected_at":"2026-09-21T10:00:00Z"}]},"error":null}""",
-            ),
-        )
-        val listed = service.fetchTransportTasks()
-        assertEquals(1, listed.size)
-        assertEquals(com.ashapps.convene.data.model.TransportRequestStatus.NEW, listed[0].status)
-        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+        val uuid = java.util.UUID.fromString(id)
+        val pickupLeg = com.ashapps.convene.data.model.TransportLeg.PICKUP
+        val dropLeg = com.ashapps.convene.data.model.TransportLeg.DROP
+        fun dto(pickup: String, drop: String = "null", derived: String = "OPEN") =
+            """{"data":{"id":"$id","org_id":"$transportOrg","derived_status":"$derived",
+            "guest_name":"Meera","guest_email":"meera@example.com",
+            "pickup":$pickup,"drop":$drop,"provisional_password":"temp-once"},"error":null}"""
+        val scheduled = """{"status":"SCHEDULED","location":"AIRPORT","expected_at":"2026-09-21T10:00:00Z"}"""
 
         server.enqueue(
             MockResponse().setBody(
-                """{"data":{"id":"$id","org_id":"$transportOrg","status":"NEW",
-                "guest_name":"Meera","guest_email":"meera@example.com",
-                "pickup_location":"AIRPORT",
-                "expected_at":"2026-09-21T10:00:00Z",
-                "provisional_password":"temp-once"},"error":null}""",
+                """{"data":{"requests":[{"id":"$id","org_id":"$transportOrg","derived_status":"OPEN",
+                "guest_name":"Meera","pickup":{"status":"ALLOTTED","location":"AB3_FRONT_DESK",
+                "expected_at":"2026-09-21T10:00:00Z","cab_type":"COLLEGE",
+                "fleet":{"registration_number":"TN 09","driver_name":"Kumar","driver_contact":"+91 1","car_model":"Innova"}},
+                "drop":null}]},"error":null}""",
             ),
         )
-        val created = service.submitCabRequest(
+        val listed = service.fetchRequests().single()
+        assertEquals(com.ashapps.convene.data.model.TransportDerivedStatus.OPEN, listed.status)
+        assertEquals(com.ashapps.convene.data.model.LegStatus.ALLOTTED, listed.pickup!!.status)
+        assertEquals(com.ashapps.convene.data.model.TransportLocation.AB3_FRONT_DESK, listed.pickup!!.location)
+        assertEquals(com.ashapps.convene.data.model.CabType.COLLEGE, listed.pickup!!.cabType)
+        assertEquals("Kumar", listed.pickup!!.fleet!!.driverName)
+        assertNull(listed.drop)
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(MockResponse().setBody(dto(scheduled)))
+        val created = service.create(
             com.ashapps.convene.data.model.CabRequestDraft(
                 guestName = "Meera",
-                guestEmail = "meera@example.com",
-                pickupLocation = com.ashapps.convene.data.model.PickupLocation.AIRPORT,
-                expectedAt = 1_779_000_000_000L,
+                guestEmail = "Meera@Example.com",
+                pickup = com.ashapps.convene.data.model.LegSchedule(
+                    com.ashapps.convene.data.model.TransportLocation.AIRPORT,
+                    1_779_000_000_000L,
+                ),
             ),
         )
         assertEquals("temp-once", created.provisionalPassword)
+        assertEquals(id, created.requestId.toString())
         val createReq = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertTrue(createReq.path!!.contains("/transport/new"))
         val createBody = createReq.body.readUtf8()
-        assertTrue(createBody.contains("guest_email"))
-        assertTrue(createBody.contains("meera@example.com"))
+        assertTrue(createBody.contains("\"guest_email\":\"meera@example.com\""))
+        assertTrue(createBody.contains("\"pickup\":{\"location\":\"AIRPORT\""))
+        assertFalse(createBody.contains("\"drop\""))
 
-        server.enqueue(
-            MockResponse().setBody(
-                """{"data":{"id":"$id","org_id":"$transportOrg","status":"ALLOTTED",
-                "guest_name":"Meera","pickup_location":"AIRPORT",
-                "expected_at":"2026-09-21T10:00:00Z",
-                "fleet":{"registration_number":"TN 09 AB 1234","driver_name":"Kumar",
-                "driver_contact":"+91","car_model":"Innova"}},"error":null}""",
-            ),
+        server.enqueue(MockResponse().setBody(dto(scheduled)))
+        service.allot(
+            uuid,
+            pickupLeg,
+            com.ashapps.convene.data.model.CabType.PRIVATE,
+            com.ashapps.convene.data.model.TransportFleetAssignment("TN 09 AB 1234", "Kumar", "+91", "Innova"),
         )
-        service.assignFleet(
-            java.util.UUID.fromString(id),
-            com.ashapps.convene.data.model.TransportFleetAssignment(
-                "TN 09 AB 1234", "Kumar", "+91", "Innova",
-            ),
-        )
-        assertTrue(server.takeRequest(2, TimeUnit.SECONDS)!!.path!!.contains("/allot"))
+        val allotReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(allotReq.path!!.contains("/allot"))
+        val allotBody = allotReq.body.readUtf8()
+        assertTrue(allotBody.contains("\"leg\":\"pickup\""))
+        assertTrue(allotBody.contains("\"cab_type\":\"PRIVATE\""))
 
-        server.enqueue(
-            MockResponse().setBody(
-                """{"data":{"id":"$id","org_id":"$transportOrg","status":"NEW",
-                "guest_name":"Meera","pickup_location":"AIRPORT",
-                "expected_at":"2026-09-21T10:00:00Z"},"error":null}""",
-            ),
-        )
-        service.clearAllotment(java.util.UUID.fromString(id))
+        server.enqueue(MockResponse().setBody(dto(scheduled)))
+        service.unallot(uuid, pickupLeg)
         val clearReq = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertEquals("PATCH", clearReq.method)
-        assertTrue(clearReq.body.readUtf8().contains("NEW"))
+        assertEquals("""{"leg":"pickup","status":"SCHEDULED"}""", clearReq.body.readUtf8())
+
+        server.enqueue(MockResponse().setBody(dto(scheduled)))
+        service.complete(uuid, pickupLeg, 42.5)
+        assertEquals(
+            """{"leg":"pickup","status":"DONE","distance_km":42.5}""",
+            server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8(),
+        )
+
+        server.enqueue(MockResponse().setBody(dto(scheduled)))
+        service.cancel(uuid, dropLeg, "Plans changed")
+        assertEquals(
+            """{"leg":"drop","status":"CANCELLED","cancellation_reason":"Plans changed"}""",
+            server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8(),
+        )
+
+        server.enqueue(MockResponse().setBody(dto(scheduled)))
+        service.schedule(
+            uuid,
+            dropLeg,
+            com.ashapps.convene.data.model.LegSchedule(
+                com.ashapps.convene.data.model.TransportLocation.RAILWAY_STATION,
+                1_779_000_000_000L,
+            ),
+        )
+        val scheduleBody = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+        assertTrue(scheduleBody.startsWith("""{"leg":"drop","schedule":{"location":"RAILWAY_STATION""""))
+        assertFalse(scheduleBody.contains("\"status\""))
+
+        server.enqueue(MockResponse().setBody(dto(scheduled)))
+        service.reopen(uuid, dropLeg, keepCab = false)
+        assertEquals(
+            """{"leg":"drop","status":"SCHEDULED"}""",
+            server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8(),
+        )
+    }
+
+    @Test
+    fun transport_selfFetchNoneThenBook() = runTest {
+        val service = HttpTransportService(transportApi, api)
+        val id = "0198c2d1-0000-7000-8000-000000000556"
+
+        server.enqueue(MockResponse().setBody("""{"data":{"request":null},"error":null}"""))
+        assertNull(service.fetchMine())
+        val getReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("GET", getReq.method)
+        assertTrue(getReq.path!!.endsWith("/transport/self"))
+
+        server.enqueue(
+            MockResponse().setResponseCode(201).setBody(
+                """{"data":{"id":"$id","derived_status":"OPEN","guest_name":"Meera","guest_email":"meera@example.com",
+                "pickup":{"status":"SCHEDULED","location":"GOOGLE_MAPS_URL","maps_url":"https://maps.app.goo.gl/x",
+                "expected_at":"2026-09-27T10:00:00Z"},"drop":null},"error":null}""",
+            ),
+        )
+        val booked = service.createMine(
+            com.ashapps.convene.data.model.CabRequestDraft(
+                guestName = " Meera ",
+                guestEmail = "",
+                notes = "  ",
+                pickup = com.ashapps.convene.data.model.LegSchedule(
+                    com.ashapps.convene.data.model.TransportLocation.GOOGLE_MAPS_URL,
+                    1_779_000_000_000L,
+                    mapsUrl = "https://maps.app.goo.gl/x",
+                ),
+            ),
+        )
+        assertEquals("https://maps.app.goo.gl/x", booked.pickup!!.mapsUrl)
+        val postReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", postReq.method)
+        assertTrue(postReq.path!!.endsWith("/transport/self"))
+        val body = postReq.body.readUtf8()
+        assertTrue(body.startsWith("""{"guest_name":"Meera","pickup":{"location":"GOOGLE_MAPS_URL""""))
+        assertFalse(body.contains("guest_email"))
+        assertFalse(body.contains("notes"))
+    }
+
+    @Test
+    fun transport_selfAddDropThenCancelIt() = runTest {
+        val service = HttpTransportService(transportApi, api)
+        val id = "0198c2d1-0000-7000-8000-000000000557"
+        val pickup = """"pickup":{"status":"SCHEDULED","location":"AIRPORT","expected_at":"2026-09-27T10:00:00Z"}"""
 
         server.enqueue(
             MockResponse().setBody(
-                """{"data":{"id":"$id","org_id":"$transportOrg","status":"CANCELLED",
-                "guest_name":"Meera","pickup_location":"AIRPORT",
-                "expected_at":"2026-09-21T10:00:00Z",
-                "cancellation_reason":"Delayed"},"error":null}""",
+                """{"data":{"id":"$id","derived_status":"OPEN","guest_name":"Meera","guest_email":"m@example.com",
+                $pickup,"drop":{"status":"SCHEDULED","location":"RAILWAY_STATION","expected_at":"2026-09-29T10:00:00Z"}},"error":null}""",
             ),
         )
-        service.cancelRequest(java.util.UUID.fromString(id), "Delayed")
-        assertEquals("PATCH", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+        val added = service.scheduleMine(
+            com.ashapps.convene.data.model.TransportLeg.DROP,
+            com.ashapps.convene.data.model.LegSchedule(
+                com.ashapps.convene.data.model.TransportLocation.RAILWAY_STATION,
+                1_790_000_000_000L,
+            ),
+        )
+        assertEquals(com.ashapps.convene.data.model.LegStatus.SCHEDULED, added.drop!!.status)
+        val patch = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("PATCH", patch.method)
+        assertTrue(patch.path!!.endsWith("/transport/self"))
+        val patchBody = patch.body.readUtf8()
+        assertTrue(patchBody.startsWith("""{"leg":"drop","schedule":{"location":"RAILWAY_STATION""""))
+        assertFalse(patchBody.contains("status"))
 
         server.enqueue(
             MockResponse().setBody(
-                """{"data":{"id":"$id","org_id":"$transportOrg","status":"NEW",
-                "guest_name":"Meera","pickup_location":"AIRPORT",
-                "expected_at":"2026-09-21T10:00:00Z"},"error":null}""",
+                """{"data":{"id":"$id","derived_status":"OPEN","guest_name":"Meera","guest_email":"m@example.com",
+                $pickup,"drop":{"status":"CANCELLED","location":"RAILWAY_STATION","expected_at":"2026-09-29T10:00:00Z",
+                "cancellation_reason":"Plans changed"}},"error":null}""",
             ),
         )
-        service.reopenAsNew(java.util.UUID.fromString(id))
-        assertTrue(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8().contains("NEW"))
+        val cancelled = service.cancelMine(com.ashapps.convene.data.model.TransportLeg.DROP, " Plans changed ")
+        assertEquals(com.ashapps.convene.data.model.LegStatus.CANCELLED, cancelled.drop!!.status)
+        val cancel = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("PATCH", cancel.method)
+        assertEquals(
+            """{"leg":"drop","status":"CANCELLED","cancellation_reason":"Plans changed"}""",
+            cancel.body.readUtf8(),
+        )
+    }
+
+    @Test
+    fun transport_selfChangeRequestThenWithdraw() = runTest {
+        val service = HttpTransportService(transportApi, api)
+        val id = "0198c2d1-0000-7000-8000-000000000557"
+        val responseWithChange = """{"data":{"id":"$id","derived_status":"OPEN","guest_name":"Meera",
+            "pickup":{"status":"ALLOTTED","location":"AIRPORT","expected_at":"2026-09-27T10:00:00Z",
+            "cab_type":"COLLEGE","fleet":{"registration_number":"TN 09","driver_name":"Kumar",
+            "driver_contact":"+91","car_model":"Innova"},
+            "change_request":{"intent":"RESCHEDULE","message":"Flight delayed",
+            "proposed_schedule":{"location":"AIRPORT","expected_at":"2026-09-27T14:00:00Z"},
+            "requested_at":"2026-09-27T08:00:00Z"}},"drop":null},"error":null}"""
+        val responseClear = """{"data":{"id":"$id","derived_status":"OPEN","guest_name":"Meera",
+            "pickup":{"status":"ALLOTTED","location":"AIRPORT","expected_at":"2026-09-27T10:00:00Z",
+            "cab_type":"COLLEGE","fleet":{"registration_number":"TN 09","driver_name":"Kumar",
+            "driver_contact":"+91","car_model":"Innova"}},"drop":null},"error":null}"""
+
+        server.enqueue(MockResponse().setBody(responseWithChange))
+        val asked = service.requestChangeMine(
+            com.ashapps.convene.data.model.TransportLeg.PICKUP,
+            com.ashapps.convene.data.model.ChangeRequestIntent.RESCHEDULE,
+            "Flight delayed",
+            com.ashapps.convene.data.model.LegSchedule(
+                com.ashapps.convene.data.model.TransportLocation.AIRPORT,
+                1_779_014_400_000L,
+            ),
+        )
+        assertEquals(com.ashapps.convene.data.model.ChangeRequestIntent.RESCHEDULE, asked.pickup!!.changeRequest!!.intent)
+        assertEquals("Flight delayed", asked.pickup!!.changeRequest!!.message)
+        val post = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", post.method)
+        assertTrue(post.path!!.endsWith("/transport/self/change-request"))
+        val body = post.body.readUtf8()
+        assertTrue(body.contains("\"intent\":\"RESCHEDULE\""))
+        assertTrue(body.contains("\"leg\":\"pickup\""))
+        assertTrue(body.contains("\"proposed_schedule\""))
+        assertFalse(body.contains("campus_location"))
+
+        server.enqueue(MockResponse().setBody(responseClear))
+        val withdrawn = service.withdrawChangeMine(com.ashapps.convene.data.model.TransportLeg.PICKUP)
+        assertNull(withdrawn.pickup!!.changeRequest)
+        val delete = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("DELETE", delete.method)
+        assertTrue(delete.path!!.contains("/transport/self/change-request"))
+        assertTrue(delete.path!!.contains("leg=pickup"))
     }
 
     @Test
@@ -875,7 +1019,7 @@ class HttpApiJourneyTest {
     @Test
     fun poster_createSubmitApprove_andOptionalReviewStayInReview() = runTest {
         val posterApi = retrofit.create(PosterApi::class.java)
-        val service = com.ashapps.convene.data.service.HttpPosterService(posterApi, api)
+        val service = com.ashapps.convene.data.service.HttpPosterService(posterApi, api, ObjectStoreUploader(OkHttpClient()))
         val lineage = "d1000002-0000-4000-8000-000000000002"
         val optionalUser = "a1000002-0000-4000-8000-000000000002"
 
@@ -968,7 +1112,7 @@ class HttpApiJourneyTest {
     @Test
     fun poster_reject_andAttachmentRefresh() = runTest {
         val posterApi = retrofit.create(PosterApi::class.java)
-        val service = com.ashapps.convene.data.service.HttpPosterService(posterApi, api)
+        val service = com.ashapps.convene.data.service.HttpPosterService(posterApi, api, ObjectStoreUploader(OkHttpClient()))
         val lineage = "d1000002-0000-4000-8000-000000000002"
         val attachmentId = "a1000001-0000-4000-8000-000000000099"
 
@@ -1006,7 +1150,7 @@ class HttpApiJourneyTest {
     @Test
     fun poster_approveForbidden_mapsApiFailure() = runTest {
         val posterApi = retrofit.create(PosterApi::class.java)
-        val service = com.ashapps.convene.data.service.HttpPosterService(posterApi, api)
+        val service = com.ashapps.convene.data.service.HttpPosterService(posterApi, api, ObjectStoreUploader(OkHttpClient()))
         server.enqueue(
             MockResponse()
                 .setResponseCode(403)
@@ -1027,7 +1171,8 @@ class HttpApiJourneyTest {
     @Test
     fun procurement_createSubmitApprove_andBillUpload() = runTest {
         val procurementApi = retrofit.create(ProcurementApi::class.java)
-        val service = com.ashapps.convene.data.service.HttpFinanceService(procurementApi, api)
+        val objectStore = ObjectStoreUploader(OkHttpClient())
+        val service = com.ashapps.convene.data.service.HttpFinanceService(procurementApi, api, objectStore)
         val id = "f1000001-0000-4000-8000-000000000001"
         val billId = "f1000002-0000-4000-8000-000000000002"
         val hallOrg = OrgCatalog.bySlug.getValue(AccessRulesOrg.Hall)
@@ -1098,8 +1243,18 @@ class HttpApiJourneyTest {
         )
         assertEquals("POST", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
 
+        val putUrl = server.url("/object-store/quote.png").toString()
         server.enqueue(
             MockResponse().setBody(
+                """{"data":{"bill_id":"$billId","storage_key":"procurement/$id/bills/${billId}_quote.png",
+                "url":"$putUrl","method":"PUT",
+                "headers":{"Content-Type":["image/png"]},
+                "expires_at":"2099-01-01T00:00:00Z"},"error":null}""",
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody(""))
+        server.enqueue(
+            MockResponse().setResponseCode(201).setBody(
                 """{"data":{"id":"$billId","procurement_id":"$id","file_name":"quote.png",
                 "file_type":"image/png","amount_cents":5000,"status":"DRAFT",
                 "download_url":"http://localhost:9000/bucket/quote.png?X-Amz-SignedHeaders=host",
@@ -1118,16 +1273,25 @@ class HttpApiJourneyTest {
         assertEquals("quote.png", bill.fileName)
         assertEquals(com.ashapps.convene.data.model.BillStatus.DRAFT, bill.status)
         assertTrue(bill.downloadUrl!!.contains("localhost:9000"))
-        val uploadReq = server.takeRequest(2, TimeUnit.SECONDS)!!
-        assertEquals("POST", uploadReq.method)
-        assertTrue(uploadReq.path!!.contains("/bills"))
-        assertTrue(uploadReq.body != null)
+        val presignReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", presignReq.method)
+        assertTrue(presignReq.path!!.contains("/bills/presign"))
+        assertTrue(presignReq.body.readUtf8().contains("quote.png"))
+        val putReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("PUT", putReq.method)
+        assertTrue(putReq.path!!.contains("/object-store/"))
+        assertEquals("image/png", putReq.getHeader("Content-Type"))
+        val confirmReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", confirmReq.method)
+        assertTrue(confirmReq.path!!.contains("/bills/confirm"))
+        assertTrue(confirmReq.body.readUtf8().contains(billId))
     }
 
     @Test
     fun procurement_approveForbidden_mapsApiFailure() = runTest {
         val procurementApi = retrofit.create(ProcurementApi::class.java)
-        val service = com.ashapps.convene.data.service.HttpFinanceService(procurementApi, api)
+        val objectStore = ObjectStoreUploader(OkHttpClient())
+        val service = com.ashapps.convene.data.service.HttpFinanceService(procurementApi, api, objectStore)
         server.enqueue(
             MockResponse()
                 .setResponseCode(403)

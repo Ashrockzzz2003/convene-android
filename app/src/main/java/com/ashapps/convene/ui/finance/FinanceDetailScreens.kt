@@ -74,6 +74,8 @@ import com.ashapps.convene.ui.components.ReviewerChipsRow
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.WorkflowTimeline
 import com.ashapps.convene.ui.components.WorkflowTimelineEvent
+import com.ashapps.convene.ui.components.rememberJobRefresh
+import kotlinx.coroutines.Job
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import com.ashapps.convene.ui.util.formatDayTime
 import java.util.UUID
@@ -101,7 +103,9 @@ fun ProcurementDetailScreen(
     onRemoveComment: (UUID) -> Unit = {},
     onOpenBill: (UUID) -> Unit = {},
     onUploadBill: (BillUploadDraft) -> Unit = {},
+    onRefresh: () -> Job? = { null },
 ) {
+    val refresh = rememberJobRefresh(onRefresh)
     var showSubmit by remember { mutableStateOf(false) }
     var showReject by remember { mutableStateOf(false) }
     var confirmCancel by remember { mutableStateOf(false) }
@@ -114,7 +118,13 @@ fun ProcurementDetailScreen(
         else -> 0
     }
 
-    DetailContentScaffold("Finance › Procurement", onBack, subtitle = item.category.ifBlank { "Request" }) {
+    DetailContentScaffold(
+        "Finance › Procurement",
+        onBack,
+        subtitle = item.category.ifBlank { "Request" },
+        onRefresh = refresh.onRefresh,
+        refreshing = refresh.refreshing,
+    ) {
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
@@ -331,7 +341,9 @@ fun BillDetailScreen(
     onReject: (String) -> Unit = {},
     onDelete: () -> Unit = {},
     onOpenProcurement: (UUID) -> Unit = {},
+    onRefresh: () -> Job? = { null },
 ) {
+    val refresh = rememberJobRefresh(onRefresh)
     var showSubmit by remember { mutableStateOf(false) }
     var showReject by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -348,6 +360,8 @@ fun BillDetailScreen(
         title = "Finance › Bill",
         onBack = onBack,
         subtitle = procurementTitle ?: item.displayName,
+        onRefresh = refresh.onRefresh,
+        refreshing = refresh.refreshing,
         actions = {
             if (!downloadUrl.isNullOrBlank()) {
                 IconButton(

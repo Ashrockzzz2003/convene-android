@@ -10,6 +10,7 @@ import com.ashapps.convene.data.service.EventService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -26,9 +27,9 @@ class EventEntriesViewModel @Inject constructor(
     val errorMessage = _errorMessage.asStateFlow()
     private var eventId: UUID? = null
 
-    fun load(id: UUID) {
+    fun load(id: UUID): Job {
         eventId = id
-        viewModelScope.launch {
+        return viewModelScope.launch {
             _errorMessage.value = null
             try {
                 _entries.value = service.fetchEntries(id)

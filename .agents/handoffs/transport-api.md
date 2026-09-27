@@ -1,202 +1,192 @@
-# Handoff: Transport API → Android
+# Handoff: Transport API → Android (independent pickup + drop legs)
 
 **For:** Android agent in `android/convene`  
-**Backend:** `convene-platform` on `feat/api-mvp`  
-**Depends on:** [login-api.md](login-api.md), [acl-routing.md](acl-routing.md), [staff-allotment-api.md](staff-allotment-api.md), [status-update-api.md](status-update-api.md)  
-**Goal:** Replace `MockTransportService` with HTTP for desk list/detail, fleet allot, complete/cancel/re-enable, guest self book, notify persist. Staff assign + timeline use the separate mounts.
+**Backend:** `convene-platform` (local Docker / hosted)  
+**Breaking:** single `status` / flat pickup fields replaced by nested `pickup` / `drop` legs.
+
+## Kickoff (paste into Android-scoped Agent)
+
+> Read `.agents/handoffs/transport-api.md`. Rebuild Transport UI against `/api/v1/transport` two-leg model. Each of `pickup` / `drop` is optional with its own `SCHEDULED → ALLOTTED → DONE` (or `CANCELLED`). Create needs ≥1 leg. Allot requires `leg` + `cab_type` (`COLLEGE`|`PRIVATE`). Mark DONE with `distance_km > 0` per leg. Can add/schedule drop long after pickup DONE via PATCH `schedule`. List filter `?status=OPEN|COMPLETED|CANCELLED` (legacy NEW/ALLOTTED map to OPEN). Keep `USE_MOCK_API`. Update DTOs, services, admin sheets, and journey tests.
 
 ---
 
-## Kickoff (paste into a new Android-scoped Agent chat)
+## Product shapes
 
-> Read `.agents/handoffs/transport-api.md`. Integrate Transport against `/api/v1/transport`. Map DTOs → `CabTask` / `TransportFleetAssignment`. Desk: list (`?status=`), create via `POST /transport/new`, allot fleet `POST /{id}/allot`, patch DONE/CANCELLED/re-open. Guest: `GET|POST /transport/self` (one active NEW/ALLOTTED). Staff assign → `POST /staffallotment` with `target_type=transport_request`. Timeline → `/statusupdate` with same target. Gate with `transport.*` perms from ACL handoff. Keep `USE_MOCK_API`. Do not implement email delivery.
-
----
-
-## Environment
-
-| Item | Value |
+| Story | Legs |
 | --- | --- |
-| Base URL (emulator) | `http://10.0.2.2:8080/api/v1` |
-| Mount | **`/transport`** |
-| Header | `Content-Type: application/json` always |
-| Auth | Cookie `convene_session` |
-| Transport org_id | `0198c2d1-0000-7000-8000-000000000002` (`slug=transport`) |
+| Pickup only | pickup … DONE; drop `null` |
+| Drop only | pickup `null`; drop … DONE |
+| Full loop | pickup DONE, later schedule drop → DONE |
+| Cancel return | pickup DONE; drop CANCELLED |
 
-Dev admin: `admin@gmail.com` / `<seed-password>` (super — bypasses ACL). Assignee for staff allotment must be active `org_member` of transport org.
+Locations (off-campus / guest side): `AIRPORT` | `RAILWAY_STATION` | `GOOGLE_MAPS_URL`  
+(`maps_url` required when location is `GOOGLE_MAPS_URL`)
 
----
+Campus side (`campus_location` on each leg): `COLLEGE` | `AB3_FRONT_DESK` | `AB2_FRONT_DESK`  
+- Guests cannot set it (omit from body → server stores `COLLEGE`)  
+- Desk may set it; omit → `COLLEGE`
 
-## Lifecycle
-
-```text
-NEW ⇄ ALLOTTED → DONE
-  ↘ CANCELLED ⇄ NEW | ALLOTTED
-DONE is terminal.
-```
-
-- **Fleet allot / re-edit** = `POST /transport/{id}/allot` from `NEW`, `ALLOTTED`, or `CANCELLED` → `ALLOTTED`
-- **Clear allotment** = `PATCH` `{ "status": "NEW" }` from `ALLOTTED` (clears fleet)
-- **Re-open cancel** = `PATCH` `{ "status": "NEW" }` or `{ "status": "ALLOTTED" }` from `CANCELLED`
-- **Staff assign** = `POST /staffallotment` `target_type=transport_request` (required `title`; multiple tasks per request OK; not nested under transport)
-- **Timeline** = `POST /statusupdate` same target
+Pickup: `location` = collect guest · `campus_location` = drop on campus  
+Drop: `location` = take guest · `campus_location` = collect on campus
 
 ---
 
-## Endpoints
-
-| Method | Path | Permission / access |
-| --- | --- | --- |
-| GET | `/transport` | `transport.read` — `?status=NEW\|ALLOTTED\|DONE\|CANCELLED` |
-| GET | `/transport/{id}` | `transport.read` — includes `staff_allotments` (array) + `latest_status` |
-| POST | `/transport/new` | `transport.request` — desk create |
-| POST | `/transport/{id}/allot` | `transport.allot` |
-| PATCH | `/transport/{id}` | `transport.allot` — status transitions |
-| GET/POST | `/transport/{id}/notify` | `notify.read` / `transport.notify` |
-| GET/POST | `/transport/self` | `self` — guest own active / create |
-| GET | `/transport/health` | public |
-
-### Create body (`/new` and `/self`)
+## DTO
 
 ```json
 {
-  "guest_name": "Meera S.",
-  "guest_email": "meera@example.com",
-  "notes": "optional",
-  "pickup_location": "AIRPORT",
-  "pickup_maps_url": null,
-  "expected_at": "2026-09-21T10:00:00Z"
+  "id": "...",
+  "derived_status": "OPEN",
+  "guest_name": "...",
+  "guest_email": "...",
+  "notes": null,
+  "pickup": {
+    "status": "ALLOTTED",
+    "location": "AIRPORT",
+    "maps_url": null,
+    "expected_at": "...",
+    "cab_type": "COLLEGE",
+    "fleet": {
+      "registration_number": "...",
+      "driver_name": "...",
+      "driver_contact": "...",
+      "car_model": "..."
+    },
+    "distance_km": null,
+    "cancellation_reason": null
+  },
+  "drop": null,
+  "staff_allotments": [],
+  "latest_status": null,
+  "created_at": "...",
+  "updated_at": "..."
 }
 ```
 
-`guest_email` is **required on desk** `POST /transport/new` (normalized lower/trim).  
-If that email already has a user → `requester_user_id` is linked.  
-Else → API provisions a verified user (name = `guest_name`, random password) and returns `provisional_password` **once** on the create response.  
-`/self` uses the session user’s email when `guest_email` is omitted.
+`derived_status`:
 
-### Allot body
+- `OPEN` — any present leg is `SCHEDULED` or `ALLOTTED`
+- `COMPLETED` — every present leg is `DONE` or `CANCELLED`
+- `CANCELLED` — all present legs cancelled
+
+Active self request = any leg `SCHEDULED`/`ALLOTTED`.
+
+---
+
+## Create
+
+`POST /transport/new` (desk) or `POST /transport/self`
 
 ```json
 {
-  "registration_number": "TN 09 AB 1234",
-  "driver_name": "Kumar",
-  "driver_contact": "+91 98765 43210",
+  "guest_name": "Guest",
+  "guest_email": "g@example.com",
+  "notes": null,
+  "pickup": {
+    "location": "AB3_FRONT_DESK",
+    "maps_url": null,
+    "expected_at": "2026-09-27T10:00:00Z"
+  },
+  "drop": null
+}
+```
+
+---
+
+## Allot
+
+`POST /transport/{id}/allot`
+
+```json
+{
+  "leg": "pickup",
+  "cab_type": "COLLEGE",
+  "registration_number": "KL-01-AB-1234",
+  "driver_name": "Ravi",
+  "driver_contact": "+91…",
   "car_model": "Innova"
 }
 ```
 
-### Patch body
+Leg must be `SCHEDULED` or `ALLOTTED` (re-allot).
 
-```json
-{ "status": "DONE" }
-{ "status": "CANCELLED", "cancellation_reason": "Guest delayed" }
-{ "status": "NEW" }
-```
+---
 
-Cancel requires `cancellation_reason`.  
-Re-enable from `CANCELLED` → `NEW` (clears fleet) or `ALLOTTED` (keeps fleet if present; otherwise call allot again).  
-Clear allotment from `ALLOTTED` → `NEW` (clears fleet). Re-edit fleet while allotted via `POST …/allot` again.
+## Patch
 
-### DTO (list/detail)
+`PATCH /transport/{id}` — always include `"leg": "pickup"|"drop"`.
+
+**Schedule / add leg later** (e.g. drop after pickup DONE):
 
 ```json
 {
-  "id": "uuid",
-  "org_id": "uuid",
-  "status": "ALLOTTED",
-  "requester_user_id": null,
-  "guest_name": "Meera S.",
-  "guest_email": "meera@example.com",
-  "notes": "VIP",
-  "pickup_location": "AIRPORT",
-  "pickup_maps_url": null,
-  "expected_at": "RFC3339",
-  "fleet": {
-    "registration_number": "…",
-    "driver_name": "…",
-    "driver_contact": "…",
-    "car_model": "…"
-  },
-  "cancellation_reason": null,
-  "staff_allotments": [
-    { "id": "…", "org_member_id": "…", "title": "Pickup lead", "description": "optional", "status": "upcoming" }
-  ],
-  "latest_status": { "id": "…", "message": "…", "severity": "MEDIUM", "created_at": "…" },
-  "provisional_password": "only-on-desk-create-when-user-was-provisioned",
-  "created_at": "RFC3339",
-  "updated_at": "RFC3339"
+  "leg": "drop",
+  "schedule": {
+    "location": "AIRPORT",
+    "expected_at": "2026-09-30T18:00:00Z"
+  }
 }
 ```
 
-List: `{ "requests": [ … ] }`  
-Self GET: `{ "request": null | DTO }`  
-Self POST duplicate active → 400.
-
-### Notify
+**Mark DONE** (requires km):
 
 ```json
-{ "audience": "END_USER", "subject": "optional", "message": "Your cab is allotted" }
+{ "leg": "pickup", "status": "DONE", "distance_km": 42.5 }
 ```
 
-`audience`: `END_USER` | `INVOLVED`. Email send is TODO — row is persisted only.
+**Cancel:**
 
----
-
-## Android mapping
-
-| Domain | API |
-| --- | --- |
-| `CabTask.title` | Derive `"Cab request — {guest_name}"` |
-| `pickupLocation` | `pickup_location` enum |
-| `expectedAt` | parse `expected_at` → epoch ms |
-| `fleet` | nested `fleet` |
-| `assignFleet` | `POST …/allot` |
-| `complete` / `cancel` | `PATCH` status |
-| `submitCabRequest` | `POST /transport/self` |
-| Status timeline screen | `/statusupdate?target_type=transport_request&target_id=` |
-| Assign staff (if UI) | `/staffallotment` |
-
----
-
-## ACL UX
-
-| Action | Permission |
-| --- | --- |
-| Desk list/detail | `transport.read` |
-| Desk create | `transport.request` |
-| Allot / patch | `transport.allot` (admin; not member) |
-| Notify write | `transport.notify` |
-| Self | any authenticated session |
-
-See [acl-routing.md](acl-routing.md).
-
----
-
-## Smoke curls
-
-```bash
-HDR=(-H 'Content-Type: application/json')
-BASE=http://localhost:8080/api/v1
-# login → /tmp/cj
-curl -sS -b /tmp/cj "${HDR[@]}" -d '{"guest_name":"Meera","guest_email":"meera@example.com","pickup_location":"AIRPORT","expected_at":"2026-09-21T10:00:00Z"}' \
-  "$BASE/transport/new"
+```json
+{ "leg": "drop", "status": "CANCELLED", "cancellation_reason": "guest changed plans" }
 ```
 
-`pickup_location`: `AIRPORT` | `RAILWAY_STATION` | `GOOGLE_MAPS_URL` (requires `pickup_maps_url`).
+**Clear allotment** (back to SCHEDULED, clears fleet/cab on that leg):
+
+```json
+{ "leg": "pickup", "status": "SCHEDULED" }
+```
+
+Cannot mutate a `DONE` leg (except no-op). Cannot allot via PATCH.
 
 ---
 
-## Backend source of truth
+## List
 
-- `internal/models/transport/models.go`
-- `internal/controller/transport/routes.go`
-- `db/pgschema/transport.sql`
-- `config/acl/routes.yaml` (transport section)
+`GET /transport?status=OPEN` — filter by `derived_status`.  
+Legacy `NEW`/`ALLOTTED`/`SCHEDULED` → treated as `OPEN`; `DONE` → `COMPLETED`.
 
 ---
+
+## Android checklist
+
+- [x] Replace flat `status` / `pickupLocation` / `fleet` with nested `pickup`/`drop`
+- [x] Create sheet: optional pickup + optional drop chips (≥1)
+- [x] Location chips include AB2/AB3 front desk
+- [x] Allot sheet: pick leg + cab type COLLEGE/PRIVATE
+- [x] Done action: enter km for that leg
+- [x] “Schedule drop” on pickup-DONE cards
+- [x] List tabs: OPEN / COMPLETED (derived)
+- [x] Update mocks + `HttpApiJourneyTest`
+- [x] Staff allotment / statusupdate targets unchanged (`transport_request`)
+
+**Android status:** Integrated. Queue is per-leg (Upcoming = SCHEDULED/ALLOTTED sorted by time, “No drop booked” for pickup-DONE requests; History = DONE/CANCELLED). List is fetched unfiltered and split client-side.
+
+**Guest self-service:** Built (`GuestHomeScreen` / `GuestTripViewModel` / `GuestBookingSheet`). Accounts with no desk membership land on it. `GET /transport/self` drives the view (quiet reload on resume + every 45 s while a trip exists); `POST /transport/self` books. `PATCH /transport/self` lets the guest add a missing leg, move or rebook a SCHEDULED/CANCELLED leg, and cancel a SCHEDULED leg. On **ALLOTTED** legs, guests use `POST /transport/self/change-request` (`CANCEL`|`RESCHEDULE` + message + optional `proposed_schedule`) and `DELETE …/change-request?leg=` to withdraw; the leg stays ALLOTTED until the desk PATCH/allots. Each leg DTO may include `change_request`. Backend fix needed: in `config/acl/routes.yaml` the `/transport/self` rules must sit above `/transport/:id` (first-wins), otherwise guests get 403.
 
 ## Out of scope
 
-- Real email / push
-- Nested assign/status under `/transport/{id}/…`
-- iOS
+Finance rate tables, iOS, auto-km from maps.
+
+---
+
+## Guest change-of-plans (rev `convene-api-00009-67p`)
+
+`POST /transport/self/change-request` — ALLOTTED only; replaces any open request on that leg:
+
+```json
+{ "leg": "pickup", "intent": "CANCEL"|"RESCHEDULE", "message": "…", "proposed_schedule": { … } }
+```
+
+`DELETE /transport/self/change-request?leg=pickup` — withdraw.
+
+Desk `PATCH` (status/schedule) or `allot` clears that leg’s open `change_request`.

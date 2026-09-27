@@ -80,6 +80,8 @@ import com.ashapps.convene.ui.components.aclDimmed
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import com.ashapps.convene.ui.util.formatDayTime
 import java.util.UUID
+import com.ashapps.convene.ui.components.rememberJobRefresh
+import kotlinx.coroutines.Job
 
 @Composable
 fun PosterDetailScreen(
@@ -104,7 +106,9 @@ fun PosterDetailScreen(
     onAddReviewers: (List<UUID>) -> Unit = {},
     onRemoveReviewer: (UUID) -> Unit = {},
     onRefreshAttachment: (UUID, (String) -> Unit) -> Unit = { _, _ -> },
+    onRefresh: () -> Job? = { null },
 ) {
+    val refresh = rememberJobRefresh(onRefresh)
     var showReject by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
     var confirmCancel by remember { mutableStateOf(false) }
@@ -129,6 +133,8 @@ fun PosterDetailScreen(
         title = "PR › Poster",
         onBack = onBack,
         subtitle = poster.venueName.ifBlank { "Poster" },
+        onRefresh = refresh.onRefresh,
+        refreshing = refresh.refreshing,
         actions = {
             if (!poster.isTerminal) {
                 IconButton(onClick = { if (canWrite) showEdit = true }, enabled = canWrite) {
