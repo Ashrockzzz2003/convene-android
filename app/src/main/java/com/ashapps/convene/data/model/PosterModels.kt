@@ -3,8 +3,14 @@ package com.ashapps.convene.data.model
 import java.util.UUID
 
 enum class PosterType {
-    BANNER, FLEX, STANDEE, BACKDROP, DIGITAL_DISPLAY, SOCIAL, BADGE, SIGNAGE,
+    BANNER, FLEX, STANDEE, BACKDROP, DIGITAL_DISPLAY, SOCIAL, BADGE, SIGNAGE, ID_CARD,
 }
+
+fun posterAudienceOptions(): List<String> =
+    StaffCategory.entries.map { it.name } + ConferenceRole.entries.map { it.name }
+
+fun String.audienceLabel(): String =
+    lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 
 enum class PosterStatus { DRAFT, IN_REVIEW, APPROVED, REJECTED, CANCELLED }
 
@@ -26,6 +32,7 @@ data class PosterAttachment(
 data class PosterComment(
     val id: UUID = UUID.randomUUID(),
     val authorName: String,
+    val authorEmail: String? = null,
     val body: String,
     val version: Int = 1,
     val createdAt: Long = System.currentTimeMillis(),
@@ -39,6 +46,8 @@ data class PosterTimelineEvent(
     val kind: PosterTimelineKind,
     val message: String,
     val detail: String? = null,
+    val actorName: String? = null,
+    val actorEmail: String? = null,
     val id: UUID = UUID.randomUUID(),
     val occurredAt: Long = System.currentTimeMillis(),
 )
@@ -48,6 +57,7 @@ data class Poster(
     val title: String,
     val details: String,
     val posterType: PosterType,
+    val audienceType: String? = null,
     val status: PosterStatus,
     val venueName: String = "",
     val eventName: String? = null,
@@ -74,10 +84,20 @@ data class Poster(
         get() = dueAt != null && dueAt < System.currentTimeMillis() && !isTerminal
 }
 
+/** Newest image on the head (uploads append; API lists oldest→newest). */
+fun List<PosterAttachment>.primaryArtwork(): PosterAttachment? {
+    val images = filter { it.kind == PosterAttachmentKind.IMAGE && !it.downloadUrl.isNullOrBlank() }
+    if (images.isNotEmpty()) return images.last()
+    return lastOrNull()
+}
+
+fun Poster.primaryArtwork(): PosterAttachment? = attachments.primaryArtwork()
+
 data class PosterDraft(
     val title: String,
     val details: String,
     val posterType: PosterType,
+    val audienceType: String? = null,
     val venueId: UUID? = null,
     val eventId: UUID? = null,
     val venueName: String = "",

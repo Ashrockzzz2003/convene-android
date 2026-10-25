@@ -103,7 +103,7 @@ fun RowScope.DeskChromeActions(
 ) {
     if (onStaff != null) {
         IconButton(onClick = onStaff) {
-            Icon(Icons.Default.People, contentDescription = "Staff directory")
+            Icon(Icons.Default.People, contentDescription = "People")
         }
     }
     if (onAccount != null) {

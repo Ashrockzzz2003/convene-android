@@ -105,7 +105,7 @@ class MockPosterService @Inject constructor() : PosterService {
                 PosterTimelineEvent(PosterTimelineKind.CREATED, "Poster request created"),
                 PosterTimelineEvent(PosterTimelineKind.STATUS_CHANGED, "Submitted for review"),
                 PosterTimelineEvent(PosterTimelineKind.VERSION_UPLOADED, "Version 3 uploaded", "entrance-v3.pdf"),
-                PosterTimelineEvent(PosterTimelineKind.REVIEW_RECORDED, "PR admin approved"),
+                PosterTimelineEvent(PosterTimelineKind.REVIEW_RECORDED, "Design admin approved"),
                 PosterTimelineEvent(PosterTimelineKind.STATUS_CHANGED, "Approved"),
             ),
         ),
@@ -210,6 +210,7 @@ class MockPosterService @Inject constructor() : PosterService {
             title = draft.title.trim(),
             details = draft.details.trim(),
             posterType = draft.posterType,
+            audienceType = draft.audienceType,
             status = PosterStatus.DRAFT,
             venueName = draft.venueName.trim(),
             eventName = draft.eventName?.trim()?.ifBlank { null },
@@ -238,6 +239,7 @@ class MockPosterService @Inject constructor() : PosterService {
             title = draft.title.trim(),
             details = draft.details.trim(),
             posterType = draft.posterType,
+            audienceType = draft.audienceType,
             assignedDesigner = draft.assignedDesigner?.trim()?.ifBlank { null },
             dueAt = draft.dueAt,
             version = current.version + 1,
@@ -262,7 +264,7 @@ class MockPosterService @Inject constructor() : PosterService {
         check(current.status == PosterStatus.IN_REVIEW)
         val admin = ApprovalReviewer(
             userId = uuid("A1000001-0000-4000-8000-000000000001"),
-            name = "PR Admin",
+            name = "Design Admin",
             kind = ApprovalReviewerKind.PR_ADMIN,
             status = ApprovalDecisionStatus.APPROVED,
             decidedAt = System.currentTimeMillis(),
@@ -279,7 +281,7 @@ class MockPosterService @Inject constructor() : PosterService {
             ),
             updatedAt = System.currentTimeMillis(),
             timeline = current.timeline +
-                PosterTimelineEvent(PosterTimelineKind.REVIEW_RECORDED, "PR admin approved") +
+                PosterTimelineEvent(PosterTimelineKind.REVIEW_RECORDED, "Design admin approved") +
                 PosterTimelineEvent(PosterTimelineKind.STATUS_CHANGED, "Approved"),
         )
         posters[index]

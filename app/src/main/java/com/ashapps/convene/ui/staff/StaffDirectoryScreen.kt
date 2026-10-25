@@ -39,6 +39,7 @@ import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
 import com.ashapps.convene.data.model.StaffOrgRole
 import com.ashapps.convene.data.model.Vertical
+import com.ashapps.convene.data.model.label
 import com.ashapps.convene.ui.components.ConveneCreateFab
 import com.ashapps.convene.ui.components.ConveneDetailScaffold
 import com.ashapps.convene.ui.components.DetailHeroCard
@@ -60,7 +61,11 @@ private data class StaffOrgGroup(
 )
 
 @Composable
-fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltViewModel()) {
+fun StaffDirectoryScreen(
+    onBack: () -> Unit,
+    onPerson: (java.util.UUID) -> Unit = {},
+    viewModel: StaffViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<StaffMember?>(null) }
     var showEditor by remember { mutableStateOf(false) }
@@ -80,7 +85,7 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
     val visibleCount = remember(groups) { groups.sumOf { it.members.size } }
 
     ConveneDetailScaffold(
-        title = "Hub › Staff",
+        title = "People",
         onBack = onBack,
         subtitle = "Directory",
         onRefresh = { viewModel.load() },
@@ -91,7 +96,7 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
                     editing = null
                     showEditor = true
                 },
-                contentDescription = "Add staff",
+                contentDescription = "New",
                 icon = Icons.Default.Add,
                 enabled = state.canWrite,
             )
@@ -105,7 +110,7 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
             item {
                 DetailHeroCard {
                     DetailHeroHeader(
-                        title = "Staff directory",
+                        title = "Directory",
                         overline = "People",
                         status = "${state.members.size} people",
                         statusTone = StatusTone.Info,
@@ -124,7 +129,7 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
                     }
                 }
             }
-            item { SearchField(state.query, viewModel::search, "Search staff") }
+                    item { SearchField(state.query, viewModel::search, "Name, email, or role: type: org:") }
             item {
                 EnumFilterChips(
                     options = StaffCategory.entries,
@@ -170,10 +175,7 @@ fun StaffDirectoryScreen(onBack: () -> Unit, viewModel: StaffViewModel = hiltVie
                     StaffMemberCard(
                         member = member,
                         shape = expressiveGroupShape(index, group.members.size),
-                        modifier = Modifier.clickable(enabled = state.canWrite) {
-                            editing = member
-                            showEditor = true
-                        },
+                        modifier = Modifier.clickable { onPerson(member.id) },
                     )
                 }
             }
@@ -329,12 +331,10 @@ private fun groupStaffByOrg(
     }
 }
 
-private fun Vertical.label(): String =
-    name.lowercase().replaceFirstChar(Char::uppercase)
-
 private fun StaffCategory.label(): String = when (this) {
-    StaffCategory.COLLEGE_STAFF -> "College staff"
+    StaffCategory.FACULTY -> "Faculty"
     StaffCategory.STUDENT -> "Student"
+    StaffCategory.INDUSTRY -> "Industry"
     StaffCategory.OTHER -> "Other"
 }
 
@@ -351,7 +351,8 @@ private fun Vertical?.tone(): StatusTone = when (this) {
 }
 
 private fun StaffCategory.tone(): StatusTone = when (this) {
-    StaffCategory.COLLEGE_STAFF -> StatusTone.Info
+    StaffCategory.FACULTY -> StatusTone.Info
     StaffCategory.STUDENT -> StatusTone.Positive
+    StaffCategory.INDUSTRY -> StatusTone.Attention
     StaffCategory.OTHER -> StatusTone.Neutral
 }

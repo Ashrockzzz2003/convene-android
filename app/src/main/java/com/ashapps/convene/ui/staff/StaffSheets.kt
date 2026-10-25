@@ -28,15 +28,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ashapps.convene.data.model.ConferenceRole
 import com.ashapps.convene.data.model.StaffAssignment
 import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
+import com.ashapps.convene.data.model.label
 import com.ashapps.convene.data.model.StaffOrgMembership
 import com.ashapps.convene.data.model.StaffOrgRole
 import com.ashapps.convene.data.model.StatusTarget
 import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.data.model.WorkStatus
 import com.ashapps.convene.ui.components.ChoiceChips
+import com.ashapps.convene.ui.components.EnumFilterChips
 import com.ashapps.convene.ui.components.FormSheetColumn
 import com.ashapps.convene.ui.components.MultiChoiceChips
 import com.ashapps.convene.ui.theme.ConveneSpacing
@@ -58,6 +61,9 @@ fun StaffEditorSheet(
     var category by remember(member) {
         mutableStateOf(member?.category ?: StaffCategory.OTHER)
     }
+    var conferenceRole by remember(member) { mutableStateOf(member?.conferenceRole) }
+    var affiliation by remember(member) { mutableStateOf(member?.affiliation.orEmpty()) }
+    var demoPassword by remember(member) { mutableStateOf(member?.demoPassword == true) }
     var memberships by remember(member) {
         mutableStateOf(member?.memberships.orEmpty())
     }
@@ -138,14 +144,31 @@ fun StaffEditorSheet(
             options = StaffCategory.entries,
             selected = category,
             onSelect = { category = it },
-            label = {
-                when (it) {
-                    StaffCategory.COLLEGE_STAFF -> "College staff"
-                    StaffCategory.STUDENT -> "Student"
-                    StaffCategory.OTHER -> "Other"
-                }
-            },
+            label = { it.label() },
         )
+        OutlinedTextField(
+            affiliation,
+            { affiliation = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("Affiliation (optional)") },
+        )
+        Text("Conference role", style = MaterialTheme.typography.labelLarge)
+        EnumFilterChips(
+            options = ConferenceRole.entries,
+            selected = conferenceRole,
+            onSelect = { conferenceRole = it },
+            label = { it.label() },
+            allLabel = "None",
+        )
+        if (!isEditing) {
+            Text("Password", style = MaterialTheme.typography.labelLarge)
+            ChoiceChips(
+                options = listOf(false, true),
+                selected = demoPassword,
+                onSelect = { demoPassword = it },
+                label = { if (it) "Shared demo" else "Provisional" },
+            )
+        }
 
         if (!isGeneralAdmin) {
             Text("Org memberships", style = MaterialTheme.typography.labelLarge)
@@ -267,6 +290,8 @@ fun StaffEditorSheet(
                         name = name,
                         phone = phoneValue,
                         category = category,
+                        conferenceRole = conferenceRole,
+                        affiliation = affiliation.trim().ifBlank { null },
                         memberships = memberships,
                         isGeneralAdmin = member.isGeneralAdmin,
                     ) ?: StaffMember(
@@ -274,6 +299,9 @@ fun StaffEditorSheet(
                         email = email.trim().lowercase(),
                         phone = phoneValue,
                         category = category,
+                        conferenceRole = conferenceRole,
+                        affiliation = affiliation.trim().ifBlank { null },
+                        demoPassword = demoPassword,
                         memberships = memberships,
                         isGeneralAdmin = isGeneralAdmin,
                     ),
@@ -356,9 +384,6 @@ private fun OrgMembershipRow(
         }
     }
 }
-
-private fun Vertical.label(): String =
-    name.lowercase().replaceFirstChar(Char::uppercase)
 
 @Composable
 fun StaffAssignmentEditorSheet(

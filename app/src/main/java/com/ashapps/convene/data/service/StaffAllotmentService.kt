@@ -16,6 +16,8 @@ interface StaffAllotmentService {
     suspend fun listForVenue(venueId: UUID): List<StaffAllotment>
     suspend fun listForTarget(targetType: String, targetId: UUID): List<StaffAllotment>
     suspend fun listMine(): List<StaffAllotment>
+    suspend fun get(id: UUID): StaffAllotment
+    suspend fun listForOrg(orgId: String): List<StaffAllotment>
     /** Always inserts a new task (multiple per target allowed). */
     suspend fun create(request: StaffAllotmentCreate): StaffAllotment
     suspend fun update(id: UUID, patch: StaffAllotmentPatch): StaffAllotment
@@ -33,7 +35,7 @@ class MockStaffAllotmentService @Inject constructor() : StaffAllotmentService {
             "Meera S.",
             "meera@amrita.edu",
             "+91 90000 00001",
-            StaffCategory.COLLEGE_STAFF,
+            StaffCategory.FACULTY,
         ),
         StaffMember(
             uuid("51100002-0000-4000-8000-000000000002"),
@@ -88,6 +90,16 @@ class MockStaffAllotmentService @Inject constructor() : StaffAllotmentService {
     override suspend fun listMine(): List<StaffAllotment> = lock.withLock {
         DebugMockLatency.maybeDelay(180)
         allotments.toList()
+    }
+
+    override suspend fun get(id: UUID): StaffAllotment = lock.withLock {
+        DebugMockLatency.maybeDelay(120)
+        allotments.first { it.id == id }
+    }
+
+    override suspend fun listForOrg(orgId: String): List<StaffAllotment> = lock.withLock {
+        DebugMockLatency.maybeDelay(180)
+        allotments.filter { it.orgId == orgId }
     }
 
     override suspend fun create(request: StaffAllotmentCreate): StaffAllotment = lock.withLock {

@@ -17,10 +17,11 @@ Android client for **Convene** — conference operations (venues, events, transp
 
 ## Backend flavors
 
-| Flavor | API base |
+| Variant | API base |
 | --- | --- |
-| **`hosted`** (default) | `https://convene-api-u4i6xemyda-uc.a.run.app/api/v1/` |
-| `local` | `http://10.0.2.2:8080/api/v1/` (emulator → host) |
+| **`hostedDebug`** (default debug) | DEV `https://convene-api-u4i6xemyda-uc.a.run.app/api/v1/` |
+| **`hostedRelease`** (Play / default release) | PROD `https://convene-api-prod-296465730011.us-central1.run.app/api/v1/` |
+| `localDebug` | `http://10.0.2.2:8080/api/v1/` (emulator → host) |
 
 Seed login details stay out of this repo; ask a maintainer for the hosted demo password.
 

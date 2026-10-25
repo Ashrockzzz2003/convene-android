@@ -7,14 +7,17 @@ import com.ashapps.convene.access.AccessRules.OrgSlug
 import com.ashapps.convene.access.AccessRules.can
 import com.ashapps.convene.access.AccessRules.canActOnFinanceReview
 import com.ashapps.convene.access.AccessRules.canApproveProcurement
+import com.ashapps.convene.access.AccessRules.canDispatchProcurement
 import com.ashapps.convene.access.AccessRules.isGeneral
 import com.ashapps.convene.access.AccessRules.isSuper
 import com.ashapps.convene.api.ApiException
+import com.ashapps.convene.data.model.BillFileReplaceDraft
 import com.ashapps.convene.data.model.BillUploadDraft
 import com.ashapps.convene.data.model.FinanceBill
 import com.ashapps.convene.data.model.FinanceProcurement
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.ProcurementDraft
+import com.ashapps.convene.data.model.ProcurementSummary
 import com.ashapps.convene.data.model.StaffMember
 import com.ashapps.convene.data.model.StageAssignee
 import com.ashapps.convene.data.model.Venue
@@ -39,6 +42,7 @@ data class FinanceUiState(
     val bills: List<FinanceBill> = emptyList(),
     val selectedProcurement: FinanceProcurement? = null,
     val selectedBill: FinanceBill? = null,
+    val billVersions: List<FinanceBill> = emptyList(),
     val venues: List<Venue> = emptyList(),
     val events: List<HubEventItem> = emptyList(),
     val staff: List<StaffMember> = emptyList(),
@@ -48,7 +52,9 @@ data class FinanceUiState(
     val errorMessage: String? = null,
     val canWrite: Boolean = false,
     val canApprove: Boolean = false,
+    val canDispatch: Boolean = false,
     val canBillWrite: Boolean = false,
+    val summary: ProcurementSummary? = null,
 )
 
 @HiltViewModel
@@ -121,6 +127,18 @@ class FinanceViewModel @Inject constructor(
         refreshProcurement(id)
     }
 
+    fun dispatchProcurement(id: UUID, amountCents: Long) = mutate {
+        service.dispatch(id, amountCents)
+        refreshList()
+        refreshProcurement(id)
+    }
+
+    fun undispatchProcurement(id: UUID, amountCents: Long) = mutate {
+        service.undispatch(id, amountCents)
+        refreshList()
+        refreshProcurement(id)
+    }
+
     fun rejectProcurement(id: UUID, reason: String) = mutate {
         service.rejectProcurement(id, reason)
         refreshList()
@@ -186,6 +204,21 @@ class FinanceViewModel @Inject constructor(
         refreshList()
     }
 
+    fun replaceBillFile(draft: BillFileReplaceDraft) = viewModelScope.launch {
+        _state.update { it.copy(uploading = true, errorMessage = null) }
+        try {
+            val next = service.replaceBillFile(draft)
+            refreshList()
+            refreshBill(next.id)
+        } catch (error: ApiException) {
+            _state.update { it.copy(errorMessage = error.failure.userMessage) }
+        } catch (_: Exception) {
+            _state.update { it.copy(errorMessage = "Couldn’t replace bill file.") }
+        } finally {
+            _state.update { it.copy(uploading = false) }
+        }
+    }
+
     fun staffForOrg(orgId: String?): List<StaffMember> {
         if (orgId.isNullOrBlank()) return _state.value.staff
         val slug = OrgCatalog.byOrgId[orgId]
@@ -221,6 +254,7 @@ class FinanceViewModel @Inject constructor(
                     user?.isGeneral() == true ||
                     (user?.memberships?.isNotEmpty() == true),
                 canApprove = user?.canApproveProcurement(financeOrgId) == true,
+                canDispatch = user?.canDispatchProcurement(financeOrgId) == true,
                 canBillWrite = user?.can(AccessRules.Perm.BILL_WRITE, financeOrgId) == true ||
                     user?.isSuper() == true ||
                     user?.isGeneral() == true ||
@@ -230,10 +264,12 @@ class FinanceViewModel @Inject constructor(
         try {
             val procurements = service.fetchProcurements()
             val bills = procurements.flatMap { it.bills }.ifEmpty { service.fetchBills() }
+            val summary = runCatching { service.fetchSummary() }.getOrNull()
             _state.update {
                 it.copy(
                     procurements = procurements,
                     bills = bills,
+                    summary = summary,
                     loading = false,
                     selectedProcurement = it.selectedProcurement?.let { sel ->
                         mergeProcurement(sel, procurements.firstOrNull { p -> p.id == sel.id })
@@ -274,9 +310,12 @@ class FinanceViewModel @Inject constructor(
         _state.update { it.copy(errorMessage = null) }
         try {
             val detail = service.fetchBill(id)
+            val lineageId = detail.lineageId ?: detail.id
+            val versions = runCatching { service.listBillVersions(lineageId) }.getOrDefault(emptyList())
             _state.update {
                 it.copy(
                     selectedBill = detail,
+                    billVersions = versions.ifEmpty { listOf(detail) },
                     bills = it.bills.map { b -> if (b.id == id) detail else b }
                         .let { list -> if (list.any { b -> b.id == id }) list else list + detail },
                 )

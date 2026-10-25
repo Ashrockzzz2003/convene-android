@@ -66,9 +66,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.data.model.CabRequest
 import com.ashapps.convene.data.model.ChangeRequestIntent
+import com.ashapps.convene.data.model.ConferenceRole
 import com.ashapps.convene.data.model.LegStatus
+import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.TransportLeg
+import com.ashapps.convene.data.model.label
 import com.ashapps.convene.ui.components.ConveneCreateFab
+import com.ashapps.convene.ui.components.EnumFilterChips
 import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import com.ashapps.convene.ui.components.ConveneRootScaffold
 import com.ashapps.convene.ui.components.DeskChromeActions
@@ -94,6 +98,8 @@ fun CabsAdminScreen(
     val now = rememberNow()
     val snackbar = remember { SnackbarHostState() }
     var query by rememberSaveable { mutableStateOf("") }
+    var typeFilter by rememberSaveable { mutableStateOf<StaffCategory?>(null) }
+    var roleFilter by rememberSaveable { mutableStateOf<ConferenceRole?>(null) }
     var view by rememberSaveable { mutableStateOf(QueueView.Upcoming) }
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var createdGuest by rememberSaveable { mutableStateOf<String?>(null) }
@@ -101,7 +107,13 @@ fun CabsAdminScreen(
     var prompt by remember { mutableStateOf<TransportPrompt?>(null) }
 
     val allTrips = remember(state.requests) { state.requests.flatMap { it.trips() } }
-    val trips = remember(allTrips, query) { allTrips.filter { it.matches(query) } }
+    val trips = remember(allTrips, query, typeFilter, roleFilter) {
+        allTrips.filter { item ->
+            item.matches(query) &&
+                (typeFilter == null || item.request.guestType == typeFilter) &&
+                (roleFilter == null || item.request.conferenceRole == roleFilter)
+        }
+    }
     val needsCab = trips.filter { it.trip.status == LegStatus.SCHEDULED }.sortedBy { it.trip.expectedAt }
     val assigned = trips.filter { it.trip.status == LegStatus.ALLOTTED }.sortedBy { it.trip.expectedAt }
     val history = trips.filterNot { it.trip.status.isOpen }.sortedByDescending { it.trip.expectedAt }
@@ -214,6 +226,22 @@ fun CabsAdminScreen(
                     if (showSearch) {
                         item(key = "search") { SearchField(query, { query = it }, "Search guest, driver or vehicle") }
                     }
+                    item(key = "people-filters") {
+                        Column(verticalArrangement = Arrangement.spacedBy(ConveneSpacing.xs)) {
+                            EnumFilterChips(
+                                options = StaffCategory.entries,
+                                selected = typeFilter,
+                                onSelect = { typeFilter = it },
+                                label = { it.label() },
+                            )
+                            EnumFilterChips(
+                                options = ConferenceRole.entries,
+                                selected = roleFilter,
+                                onSelect = { roleFilter = it },
+                                label = { it.label() },
+                            )
+                        }
+                    }
 
                     when {
                         state.loading && state.requests.isEmpty() -> item(key = "loading") {
@@ -293,6 +321,7 @@ fun CabsAdminScreen(
             NewRequestSheet(
                 submitting = state.creating,
                 error = state.errorMessage,
+                guests = state.directoryGuests,
                 onCreate = { draft ->
                     viewModel.create(draft) { id ->
                         createdGuest = draft.guestName
@@ -371,8 +400,42 @@ private fun LazyListScope.tripGroup(
 ) {
     if (trips.isEmpty()) return
     stickyHeader(key = "header-$key") { ExpressiveGroupHeader(title, trips.size, tone) }
-    itemsIndexed(trips, key = { _, item -> item.key }) { index, item ->
-        card(item, expressiveGroupShape(index, trips.size))
+    val clusters = trips.groupBy { it.request.guestEmail?.lowercase() ?: it.request.guestName.lowercase() }
+    clusters.forEach { (guestKey, items) ->
+        item(key = "$key-guest-$guestKey") {
+            GuestQueueHeader(items.first().request)
+        }
+        itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
+            card(item, expressiveGroupShape(index, items.size))
+        }
+    }
+}
+
+@Composable
+private fun GuestQueueHeader(request: CabRequest) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = ConveneSpacing.sm, bottom = ConveneSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
+    ) {
+        Text(
+            request.guestName,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        request.guestType?.let { TonalStatusChip(it.label(), StatusTone.Info) }
+        request.conferenceRole?.let {
+            Text(
+                it.label(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

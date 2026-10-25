@@ -1,6 +1,7 @@
 package com.ashapps.convene.data.remote
 
 import com.ashapps.convene.access.AccessRules.OrgSlug
+import com.ashapps.convene.data.model.Vertical
 import com.ashapps.convene.data.model.VenueType
 
 /** Seeded vertical org UUIDs from venue-api handoff. */
@@ -35,6 +36,19 @@ object OrgCatalog {
         OrgSlug.Design,
         OrgSlug.Sponsor,
     )
+
+    fun deskLabel(orgId: String?): String = when (byOrgId[orgId]) {
+        OrgSlug.Hall -> "Hall"
+        OrgSlug.Transport -> "Transport"
+        OrgSlug.Accommodation -> "Stay"
+        OrgSlug.Pr, OrgSlug.Design -> "Design"
+        OrgSlug.Finance -> "Finance"
+        OrgSlug.Food -> "Food"
+        OrgSlug.Sponsor -> "Sponsor"
+        null -> "—"
+    }
+
+    fun orgIdFor(vertical: Vertical): String? = vertical.toOrgSlug()?.let { bySlug[it] }
 
     fun orgIdForVenueType(type: VenueType): String = when (type) {
         VenueType.HALL -> bySlug.getValue(OrgSlug.Hall)

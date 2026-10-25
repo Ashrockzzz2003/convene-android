@@ -9,8 +9,8 @@ import androidx.compose.ui.text.font.FontWeight
 import com.ashapps.convene.R
 
 /**
- * Brand face — heavy display for Convene lockups and big titles.
- * Plain face — Google Sans variable for readable UI/body.
+ * Brand face — Archivo Black for lockups and page titles.
+ * Plain face — Google Sans variable for readable UI/body so OEM fonts never leak.
  */
 private val ConveneBrand = FontFamily(
     Font(R.font.archivo_black, weight = FontWeight.Normal),
@@ -29,7 +29,7 @@ private fun googleSans(weight: Int) = Font(
     ),
 )
 
-private val ConvenePlain = FontFamily(
+val ConveneFontFamily = FontFamily(
     googleSans(400),
     googleSans(500),
     googleSans(600),
@@ -38,20 +38,40 @@ private val ConvenePlain = FontFamily(
 
 private fun TextStyle.brand() = copy(fontFamily = ConveneBrand)
 
+private fun TextStyle.googleSans() = copy(fontFamily = ConveneFontFamily)
+
 private val MaterialDefaults = Typography()
 
 val ConveneTypography = Typography(
-    fontFamily = ConvenePlain,
+    fontFamily = ConveneFontFamily,
     displayLarge = MaterialDefaults.displayLarge.brand(),
     displayMedium = MaterialDefaults.displayMedium.brand(),
     displaySmall = MaterialDefaults.displaySmall.brand(),
     headlineLarge = MaterialDefaults.headlineLarge.brand(),
     headlineMedium = MaterialDefaults.headlineMedium.brand(),
     headlineSmall = MaterialDefaults.headlineSmall.brand(),
+    titleLarge = MaterialDefaults.titleLarge.googleSans(),
+    titleMedium = MaterialDefaults.titleMedium.googleSans(),
+    titleSmall = MaterialDefaults.titleSmall.googleSans(),
+    bodyLarge = MaterialDefaults.bodyLarge.googleSans(),
+    bodyMedium = MaterialDefaults.bodyMedium.googleSans(),
+    bodySmall = MaterialDefaults.bodySmall.googleSans(),
+    labelLarge = MaterialDefaults.labelLarge.googleSans(),
+    labelMedium = MaterialDefaults.labelMedium.googleSans(),
+    labelSmall = MaterialDefaults.labelSmall.googleSans(),
     displayLargeEmphasized = MaterialDefaults.displayLargeEmphasized.brand(),
     displayMediumEmphasized = MaterialDefaults.displayMediumEmphasized.brand(),
     displaySmallEmphasized = MaterialDefaults.displaySmallEmphasized.brand(),
     headlineLargeEmphasized = MaterialDefaults.headlineLargeEmphasized.brand(),
     headlineMediumEmphasized = MaterialDefaults.headlineMediumEmphasized.brand(),
     headlineSmallEmphasized = MaterialDefaults.headlineSmallEmphasized.brand(),
+    titleLargeEmphasized = MaterialDefaults.titleLargeEmphasized.googleSans(),
+    titleMediumEmphasized = MaterialDefaults.titleMediumEmphasized.googleSans(),
+    titleSmallEmphasized = MaterialDefaults.titleSmallEmphasized.googleSans(),
+    bodyLargeEmphasized = MaterialDefaults.bodyLargeEmphasized.googleSans(),
+    bodyMediumEmphasized = MaterialDefaults.bodyMediumEmphasized.googleSans(),
+    bodySmallEmphasized = MaterialDefaults.bodySmallEmphasized.googleSans(),
+    labelLargeEmphasized = MaterialDefaults.labelLargeEmphasized.googleSans(),
+    labelMediumEmphasized = MaterialDefaults.labelMediumEmphasized.googleSans(),
+    labelSmallEmphasized = MaterialDefaults.labelSmallEmphasized.googleSans(),
 )

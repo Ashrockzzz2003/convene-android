@@ -54,6 +54,22 @@ class HttpStaffAllotmentService @Inject constructor(
         }
     }
 
+    override suspend fun get(id: UUID): StaffAllotment = handler.runCatching {
+        val dto = handler.unwrap(api.get(id.toString()))
+        val remembered = userIdByAllotmentId[id] ?: userIdByOrgMemberId[dto.orgMemberId]
+        remember(dto.id, dto.orgMemberId, remembered)
+        dto.toStaffAllotment(userId = remembered)
+    }
+
+    override suspend fun listForOrg(orgId: String): List<StaffAllotment> = handler.runCatching {
+        handler.unwrap(api.list(orgId = orgId)).allotments.map { dto ->
+            val remembered = userIdByAllotmentId[UUID.fromString(dto.id)]
+                ?: userIdByOrgMemberId[dto.orgMemberId]
+            remember(dto.id, dto.orgMemberId, remembered)
+            dto.toStaffAllotment(userId = remembered)
+        }
+    }
+
     override suspend fun create(request: StaffAllotmentCreate): StaffAllotment = handler.runCatching {
         require(request.title.isNotBlank()) { "title is required" }
         val dto = handler.unwrap(

@@ -43,6 +43,7 @@ import com.ashapps.convene.ui.components.PrimaryButton
 import com.ashapps.convene.ui.components.PrimaryButtonIconEdge
 import com.ashapps.convene.ui.components.PulsingDottedLogo
 import com.ashapps.convene.ui.theme.ConveneSpacing
+import com.ashapps.convene.ui.theme.ThemeModePicker
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -161,7 +162,7 @@ fun WelcomeScreen(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = "Venues, stay, transport, finance & PR — one desk for the whole event.",
+                    text = "Venues, stay, transport, finance & design — one desk for the whole event.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurface.copy(alpha = if (darkTheme) 0.72f else 0.68f),
                     textAlign = TextAlign.Center,
@@ -194,6 +195,7 @@ fun WelcomeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurface.copy(alpha = if (darkTheme) 0.78f else 0.72f),
                     )
+                    ThemeModePicker()
                     PrimaryButton(
                         title = "Sign in",
                         onClick = { showSignIn = true },

@@ -220,9 +220,3 @@ private fun AssignmentCard(
     }
 }
 
-private fun WorkStatus.tone(): StatusTone = when (this) {
-    WorkStatus.COMPLETED -> StatusTone.Positive
-    WorkStatus.ONGOING -> StatusTone.Info
-    WorkStatus.AT_RISK -> StatusTone.Critical
-    WorkStatus.UPCOMING -> StatusTone.Neutral
-}

@@ -14,19 +14,23 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 interface VenueService {
-    suspend fun fetchVenues(): List<Venue>
+    suspend fun fetchVenues(includeHidden: Boolean = false): List<Venue>
     suspend fun fetchUpcomingEvents(): List<HubEventItem>
     suspend fun fetchVenueDetail(id: UUID): VenueDetail
     suspend fun createVenue(draft: VenueDraft): Venue
     suspend fun updateVenue(id: UUID, draft: VenueDraft): Venue
+    suspend fun hideVenue(id: UUID): Venue
+    suspend fun showVenue(id: UUID): Venue
 }
 
 @Singleton
 class MockVenueService @Inject constructor() : VenueService {
     private val lock = Mutex()
 
-    override suspend fun fetchVenues() = DebugMockLatency.maybeDelay(600).let {
-        lock.withLock { MockVenueCatalog.venues.toList() }
+    override suspend fun fetchVenues(includeHidden: Boolean) = DebugMockLatency.maybeDelay(600).let {
+        lock.withLock {
+            MockVenueCatalog.venues.filter { includeHidden || !it.isHidden }
+        }
     }
 
     override suspend fun fetchUpcomingEvents() = DebugMockLatency.maybeDelay(500).let {
@@ -65,6 +69,7 @@ class MockVenueService @Inject constructor() : VenueService {
             financeItemCount = 0,
             designItemCount = 0,
             orgId = orgId,
+            isHidden = draft.isHidden,
         )
         MockVenueCatalog.venues.add(0, venue)
         venue
@@ -78,7 +83,21 @@ class MockVenueService @Inject constructor() : VenueService {
         val updated = existing.copy(
             name = draft.name.trim(),
             description = draft.description.trim(),
+            isHidden = draft.isHidden,
         )
+        MockVenueCatalog.venues[index] = updated
+        updated
+    }
+
+    override suspend fun hideVenue(id: UUID): Venue = setHidden(id, true)
+
+    override suspend fun showVenue(id: UUID): Venue = setHidden(id, false)
+
+    private suspend fun setHidden(id: UUID, hidden: Boolean): Venue = lock.withLock {
+        DebugMockLatency.maybeDelay(200)
+        val index = MockVenueCatalog.venues.indexOfFirst { it.id == id }
+        require(index >= 0) { "Venue not found" }
+        val updated = MockVenueCatalog.venues[index].copy(isHidden = hidden)
         MockVenueCatalog.venues[index] = updated
         updated
     }

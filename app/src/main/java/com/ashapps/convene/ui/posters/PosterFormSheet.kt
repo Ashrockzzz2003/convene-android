@@ -22,7 +22,10 @@ import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.PosterDraft
 import com.ashapps.convene.data.model.PosterType
+import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.Venue
+import com.ashapps.convene.data.model.audienceLabel
+import com.ashapps.convene.data.model.posterAudienceOptions
 import com.ashapps.convene.ui.components.ChoiceChips
 import com.ashapps.convene.ui.components.FilterChipRow
 import com.ashapps.convene.ui.components.FormSheetColumn
@@ -47,6 +50,7 @@ fun PosterFormSheet(
     var eventName by remember { mutableStateOf(initial?.eventName.orEmpty()) }
     var designer by remember { mutableStateOf(initial?.assignedDesigner.orEmpty()) }
     var type by remember { mutableStateOf(initial?.posterType ?: PosterType.BANNER) }
+    var audienceType by remember { mutableStateOf(initial?.audienceType ?: StaffCategory.STUDENT.name) }
     var hasDue by remember { mutableStateOf(initial?.dueAt != null) }
     var dueAt by remember {
         mutableStateOf(initial?.dueAt ?: (System.currentTimeMillis() + 3L * 86_400_000))
@@ -68,6 +72,15 @@ fun PosterFormSheet(
             onSelect = { type = it },
             label = { it.name.replace('_', ' ') },
         )
+        if (type == PosterType.ID_CARD) {
+            Text("Audience", style = MaterialTheme.typography.labelLarge)
+            ChoiceChips(
+                options = posterAudienceOptions(),
+                selected = audienceType,
+                onSelect = { audienceType = it },
+                label = { it.audienceLabel() },
+            )
+        }
         if (lockVenueEvent) {
             if (venueName.isNotBlank()) {
                 Text("Venue · $venueName", style = MaterialTheme.typography.bodyLarge)
@@ -167,6 +180,7 @@ fun PosterFormSheet(
                         title = posterTitle,
                         details = details,
                         posterType = type,
+                        audienceType = if (type == PosterType.ID_CARD) audienceType else null,
                         venueId = venueId,
                         eventId = eventId,
                         venueName = venueName,

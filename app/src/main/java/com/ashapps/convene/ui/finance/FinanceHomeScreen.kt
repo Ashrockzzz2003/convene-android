@@ -94,6 +94,7 @@ fun FinanceHomeScreen(
     viewModel: FinanceViewModel = hiltViewModel(),
     onStaff: (() -> Unit)? = null,
     onAccount: (() -> Unit)? = null,
+    venueId: UUID? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(0) }
@@ -102,14 +103,25 @@ fun FinanceHomeScreen(
     var billStatusFilter by remember { mutableStateOf<BillStatus?>(null) }
     var query by remember { mutableStateOf("") }
 
-    val procurements = remember(state.procurements, procurementStatusFilter, query) {
-        state.procurements.filter {
+    val scopedProcurements = remember(state.procurements, venueId) {
+        if (venueId == null) state.procurements else state.procurements.filter { it.venueId == venueId }
+    }
+    val scopedBills = remember(state.bills, scopedProcurements, venueId) {
+        if (venueId == null) {
+            state.bills
+        } else {
+            val ids = scopedProcurements.map { it.id }.toSet()
+            state.bills.filter { it.procurementId in ids }
+        }
+    }
+    val procurements = remember(scopedProcurements, procurementStatusFilter, query) {
+        scopedProcurements.filter {
             (procurementStatusFilter == null || it.status == procurementStatusFilter) &&
                 matchesProcurementQuery(it, query)
         }
     }
-    val bills = remember(state.bills, billStatusFilter, query) {
-        state.bills.filter {
+    val bills = remember(scopedBills, billStatusFilter, query) {
+        scopedBills.filter {
             (billStatusFilter == null || it.status == billStatusFilter) &&
                 matchesBillQuery(it, query)
         }
@@ -127,14 +139,18 @@ fun FinanceHomeScreen(
         }
     }
 
-    val inReviewProcurements = state.procurements.count { it.status == FinanceWorkflowStatus.IN_REVIEW }
-    val approvedProcurements = state.procurements.count { it.status == FinanceWorkflowStatus.APPROVED }
-    val inReviewBills = state.bills.count { it.status == BillStatus.IN_REVIEW }
-    val overdueBills = state.bills.count { it.isOverdue }
+    val inReviewProcurements = scopedProcurements.count { it.status == FinanceWorkflowStatus.IN_REVIEW }
+    val approvedProcurements = scopedProcurements.count { it.status == FinanceWorkflowStatus.APPROVED }
+    val inReviewBills = scopedBills.count { it.status == BillStatus.IN_REVIEW }
+    val overdueBills = scopedBills.count { it.isOverdue }
 
     ConveneRootScaffold(
         title = "Finance",
-        subtitle = if (tab == 0) "Procurements" else "Bills",
+        subtitle = when {
+            venueId != null -> scopedProcurements.firstOrNull()?.venueName?.ifBlank { "This place" } ?: "This place"
+            tab == 0 -> "Spend"
+            else -> "Bills"
+        },
         onRefresh = { viewModel.load() },
         refreshing = state.loading,
         actions = { DeskChromeActions(onStaff = onStaff, onAccount = onAccount) },
@@ -157,7 +173,7 @@ fun FinanceHomeScreen(
             item {
                 DetailHeroCard {
                     DetailHeroHeader(
-                        title = if (tab == 0) "Procurement desk" else "Bills desk",
+                        title = if (tab == 0) "Spend" else "Bills",
                         overline = "Finance",
                         status = if (tab == 0) {
                             "${state.procurements.size} requests"
@@ -167,8 +183,18 @@ fun FinanceHomeScreen(
                         statusTone = StatusTone.Info,
                     )
                     if (tab == 0) {
+                        state.summary?.let { summary ->
+                            DetailMetricRow {
+                                DetailMetricTile("Income", "₹${summary.incomeRupees}", StatusTone.Positive)
+                                DetailMetricTile("Available", "₹${summary.availableRupees}", StatusTone.Info)
+                            }
+                            DetailMetricRow {
+                                DetailMetricTile("To dispatch", "₹${summary.pendingDispatchRupees}", StatusTone.Attention)
+                                DetailMetricTile("Dispatched", "₹${summary.dispatchedRupees}", StatusTone.Positive)
+                            }
+                        }
                         DetailMetricRow {
-                            DetailMetricTile("Total", state.procurements.size.toString(), StatusTone.Info)
+                            DetailMetricTile("Total", scopedProcurements.size.toString(), StatusTone.Info)
                             DetailMetricTile("In review", inReviewProcurements.toString(), StatusTone.Attention)
                             DetailMetricTile("Approved", approvedProcurements.toString(), StatusTone.Positive)
                         }
@@ -186,7 +212,7 @@ fun FinanceHomeScreen(
             }
             item {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf("Procurements", "Bills").forEachIndexed { index, label ->
+                    listOf("Spend", "Bills").forEachIndexed { index, label ->
                         SegmentedButton(
                             selected = index == tab,
                             onClick = { tab = index },

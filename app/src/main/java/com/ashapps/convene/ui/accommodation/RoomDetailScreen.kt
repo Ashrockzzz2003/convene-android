@@ -22,9 +22,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.content.Intent
+import android.net.Uri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.data.model.AccommodationRoom
@@ -59,6 +63,7 @@ fun RoomDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showAssign by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
+    var showMove by remember { mutableStateOf(false) }
     val available = room.availableBeds > 0
     DetailContentScaffold(
         "Stay › Room",
@@ -114,6 +119,11 @@ fun RoomDetailScreen(
                         modifier = Modifier.weight(1f),
                     )
                     DetailSecondaryAction(
+                        "Move pool",
+                        onClick = { showMove = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                    DetailSecondaryAction(
                         "Delete",
                         onClick = {
                             viewModel.deleteRoom(poolId, room.id)
@@ -125,11 +135,26 @@ fun RoomDetailScreen(
                 }
             }
             item { DetailSectionLabel("Guests · ${room.allotments.size}") }
-            items(room.allotments, key = { it.id }) { allotment ->
-                GuestCard(
-                    allotment = allotment,
-                    onUnassign = { viewModel.unassign(poolId, room.id, allotment.id) },
-                )
+            val now = System.currentTimeMillis()
+            val live = room.allotments.filter { it.isActive(now) }
+            val past = room.allotments.filterNot { it.isActive(now) }
+            if (live.isNotEmpty()) {
+                item { DetailSectionLabel("Live · ${live.size}") }
+                items(live, key = { it.id }) { allotment ->
+                    GuestCard(
+                        allotment = allotment,
+                        onUnassign = { viewModel.unassign(poolId, room.id, allotment.id) },
+                    )
+                }
+            }
+            if (past.isNotEmpty()) {
+                item { DetailSectionLabel("Past · ${past.size}") }
+                items(past, key = { it.id }) { allotment ->
+                    GuestCard(
+                        allotment = allotment,
+                        onUnassign = { viewModel.unassign(poolId, room.id, allotment.id) },
+                    )
+                }
             }
             if (room.allotments.isEmpty()) item { EmptyState("No guests assigned to this room.") }
         }
@@ -140,6 +165,20 @@ fun RoomDetailScreen(
                 viewModel.assignGuest(poolId, room.id, draft)
                 showAssign = false
             }
+        }
+    }
+    if (showMove) {
+        ConveneModalBottomSheet(onDismissRequest = { showMove = false }) {
+            MoveRoomSheet(
+                currentPoolId = poolId,
+                pools = state.pools,
+                onMove = { dest ->
+                    viewModel.moveRoom(poolId, room.id, dest) {
+                        showMove = false
+                        onBack()
+                    }
+                },
+            )
         }
     }
     if (showEdit) {
@@ -175,6 +214,7 @@ private fun GuestCard(
     allotment: RoomAllotment,
     onUnassign: () -> Unit,
 ) {
+    val context = LocalContext.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -195,8 +235,23 @@ private fun GuestCard(
                     Text(
                         allotment.guest.email,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable {
+                            context.startActivity(
+                                Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${allotment.guest.email}")),
+                            )
+                        },
                     )
+                    allotment.guest.phone?.takeIf { it.isNotBlank() }?.let { phone ->
+                        Text(
+                            phone,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                            },
+                        )
+                    }
                     Text(
                         "Allotted ${formatDayTime(allotment.allottedAt)}",
                         style = MaterialTheme.typography.labelMedium,

@@ -3,6 +3,11 @@ package com.ashapps.convene.data.model
 import java.util.UUID
 
 enum class VenueType { HALL, PR, FOOD, SPONSOR }
+
+fun VenueType.label(): String = when (this) {
+    VenueType.PR -> "Design"
+    else -> name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
 data class VenueStatusUpdate(
     val message: String,
     val category: StatusCategory,
@@ -18,6 +23,7 @@ data class Venue(
     val financeItemCount: Int,
     val designItemCount: Int,
     val orgId: String? = null,
+    val isHidden: Boolean = false,
 )
 data class VenueEvent(
     val id: UUID,

@@ -49,6 +49,7 @@ import com.ashapps.convene.ui.components.DetailSectionLabel
 import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.OpsSection
 import com.ashapps.convene.ui.components.StatusTone
+import com.ashapps.convene.ui.components.TonalStatusChip
 import com.ashapps.convene.ui.components.aclDimmed
 import com.ashapps.convene.ui.components.rememberJobRefresh
 import com.ashapps.convene.ui.hub.HubViewModel
@@ -321,15 +322,19 @@ private fun SpeakerCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    buildString {
-                        append("Cab · ${speaker.transportStatus.replace('_', ' ')}")
-                        append("  ·  Stay · ${speaker.accommodationState.replace('_', ' ')}")
-                        speaker.roomNumber?.let { append(" ($it)") }
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TonalStatusChip(
+                        "Cab · ${speaker.transportStatus.replace('_', ' ')}",
+                        speakerCabTone(speaker.transportStatus),
+                    )
+                    TonalStatusChip(
+                        buildString {
+                            append("Stay · ${speaker.accommodationState.replace('_', ' ')}")
+                            speaker.roomNumber?.let { append(" $it") }
+                        },
+                        speakerStayTone(speaker.accommodationState),
+                    )
+                }
             }
             if (canEdit) {
                 IconButton(onClick = onEdit) {
@@ -341,4 +346,18 @@ private fun SpeakerCard(
             }
         }
     }
+}
+
+private fun speakerCabTone(status: String): StatusTone = when (status.uppercase()) {
+    "ALLOTTED", "COMPLETED" -> StatusTone.Positive
+    "REQUESTED", "PENDING" -> StatusTone.Attention
+    "CANCELLED", "REJECTED" -> StatusTone.Critical
+    else -> StatusTone.Neutral
+}
+
+private fun speakerStayTone(state: String): StatusTone = when (state.uppercase()) {
+    "ALLOTTED" -> StatusTone.Positive
+    "REQUESTED" -> StatusTone.Attention
+    "CANCELLED" -> StatusTone.Critical
+    else -> StatusTone.Neutral
 }

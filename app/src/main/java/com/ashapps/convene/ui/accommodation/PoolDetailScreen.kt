@@ -58,6 +58,8 @@ fun PoolDetailScreen(
     viewModel: StayViewModel = hiltViewModel(),
 ) {
     var showCreate by remember { mutableStateOf(false) }
+    var showEdit by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val openBeds = (pool.capacity - pool.allottedCount).coerceAtLeast(0)
     val refresh = rememberJobRefresh { viewModel.refresh() }
     ConveneDetailScaffold(
@@ -102,6 +104,24 @@ fun PoolDetailScreen(
                     DetailMetricTile("Allotted", pool.allottedCount.toString(), StatusTone.Attention)
                 }
             }
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.sm),
+                ) {
+                    com.ashapps.convene.ui.components.DetailSecondaryAction(
+                        "Edit pool",
+                        onClick = { showEdit = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                    com.ashapps.convene.ui.components.DetailSecondaryAction(
+                        "Delete pool",
+                        onClick = { confirmDelete = true },
+                        modifier = Modifier.weight(1f),
+                        critical = true,
+                    )
+                }
+            }
             item { OpsSection(onStatus = onStatus, onNotify = onNotify) }
             item { DetailSectionLabel("Rooms · ${pool.rooms.size}") }
             items(pool.rooms, key = { it.id }) { room ->
@@ -112,6 +132,29 @@ fun PoolDetailScreen(
             }
             if (pool.rooms.isEmpty()) item { EmptyState("No rooms in this pool yet. Tap + to add one.") }
         }
+    }
+    if (showEdit) {
+        ConveneModalBottomSheet(onDismissRequest = { showEdit = false }) {
+            CreatePoolSheet(initial = pool) { draft ->
+                viewModel.updatePool(pool.id, draft) { showEdit = false }
+            }
+        }
+    }
+    if (confirmDelete) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete pool?") },
+            text = { Text("“${pool.name}” and its rooms will be removed.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({
+                    viewModel.deletePool(pool.id) { onBack() }
+                    confirmDelete = false
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton({ confirmDelete = false }) { Text("Cancel") }
+            },
+        )
     }
     if (showCreate) {
         ConveneModalBottomSheet(onDismissRequest = { showCreate = false }) {

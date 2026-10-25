@@ -9,6 +9,7 @@ import com.ashapps.convene.data.model.EventSpeakerDraft
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.RegisteredAttendee
 import com.ashapps.convene.data.remote.CreateEventEntryRequest
+import com.ashapps.convene.data.remote.CreateEventRegistrationRequest
 import com.ashapps.convene.data.remote.CreateEventRequest
 import com.ashapps.convene.data.remote.CreateSpeakerRequest
 import com.ashapps.convene.data.remote.EventApi
@@ -130,6 +131,26 @@ class HttpEventService @Inject constructor(
         api.unwrap(eventApi.listEntries(eventId.toString())).entries
             .map { it.toEventEntry() }
             .sortedByDescending { it.enteredAt }
+    }
+
+    override suspend fun createRegistration(
+        eventId: UUID,
+        name: String,
+        email: String,
+        organization: String?,
+    ): RegisteredAttendee = api.runCatching {
+        require(name.isNotBlank()) { "Name is required." }
+        require(email.contains('@')) { "Valid email is required." }
+        api.unwrap(
+            eventApi.createRegistration(
+                eventId = eventId.toString(),
+                body = CreateEventRegistrationRequest(
+                    name = name.trim(),
+                    email = email.trim().lowercase(),
+                    organization = organization?.trim()?.ifBlank { null },
+                ),
+            ),
+        ).toRegisteredAttendee(eventId)
     }
 
     override suspend fun fetchRegisteredAttendees(eventId: UUID): List<RegisteredAttendee> =

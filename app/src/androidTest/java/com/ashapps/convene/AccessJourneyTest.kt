@@ -41,7 +41,7 @@ class AccessJourneyTest {
     }
 
     @Test
-    fun transportAdmin_seesTransport_notFinanceOrPr() {
+    fun transportAdmin_seesTransportAndFinance_notHubOrPr() {
         signIn("transport@example.com", "password")
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodes(hasContentDescription("Transport"), useUnmergedTree = true)
@@ -52,15 +52,15 @@ class AccessJourneyTest {
                 .fetchSemanticsNodes().isNotEmpty(),
         )
         assert(
-            composeRule.onAllNodes(hasContentDescription("Hub"), useUnmergedTree = true)
+            composeRule.onAllNodes(hasContentDescription("Finance"), useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty(),
         )
         assert(
-            composeRule.onAllNodes(hasContentDescription("Finance"), useUnmergedTree = true)
+            composeRule.onAllNodes(hasContentDescription("Hub"), useUnmergedTree = true)
                 .fetchSemanticsNodes().isEmpty(),
         )
         assert(
-            composeRule.onAllNodes(hasContentDescription("PR"), useUnmergedTree = true)
+            composeRule.onAllNodes(hasContentDescription("Design"), useUnmergedTree = true)
                 .fetchSemanticsNodes().isEmpty(),
         )
         composeRule.onNodeWithContentDescription("Create venue").assertDoesNotExist()

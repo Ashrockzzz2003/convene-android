@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Hotel
 import androidx.compose.material.icons.outlined.LocalTaxi
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.Button
@@ -53,14 +54,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ashapps.convene.data.model.LegStatus
+import com.ashapps.convene.data.model.SelfAccommodationState
+import com.ashapps.convene.data.model.SelfAccommodationStatus
 import com.ashapps.convene.data.model.TransportLeg
 import com.ashapps.convene.data.model.TransportLocation
+import com.ashapps.convene.ui.accommodation.AccommodationRequestSheet
 import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import com.ashapps.convene.ui.components.ConveneRootScaffold
 import com.ashapps.convene.ui.components.DetailCallout
 import com.ashapps.convene.ui.components.DetailHeroCard
+import com.ashapps.convene.ui.components.DetailHeroHeader
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.theme.ConveneSpacing
+import com.ashapps.convene.ui.util.formatDay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -76,6 +82,7 @@ fun GuestHomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var showBooking by rememberSaveable { mutableStateOf(false) }
+    var showStayRequest by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<TransportLeg?>(null) }
     var cancelling by rememberSaveable { mutableStateOf<TransportLeg?>(null) }
     var changing by rememberSaveable { mutableStateOf<TransportLeg?>(null) }
@@ -125,8 +132,11 @@ fun GuestHomeScreen(
 
     ConveneRootScaffold(
         title = state.firstName.takeIf { it.isNotBlank() }?.let { "Hi, $it" } ?: "Welcome",
-        subtitle = if (request != null) "Your transport" else "Rides to and from campus",
-        onRefresh = { viewModel.load() },
+        subtitle = if (request != null) "Your trip" else "Cab and stay",
+        onRefresh = {
+            viewModel.load()
+            viewModel.loadStay()
+        },
         refreshing = state.refreshing,
         actions = {
             IconButton(onClick = onAccount) { Icon(Icons.Default.Person, contentDescription = "Account") }
@@ -157,14 +167,40 @@ fun GuestHomeScreen(
             ) {
                 when (view) {
                     GuestView.Loading -> item(key = "loading") { LoadingCard() }
-                    GuestView.Error -> item(key = "error") {
-                        ErrorCard(state.loadError.orEmpty(), onRetry = { viewModel.load() })
+                    GuestView.Error -> {
+                        item(key = "error") {
+                            ErrorCard(state.loadError.orEmpty(), onRetry = { viewModel.load() })
+                        }
+                        item(key = "stay") {
+                            GuestStayCard(
+                                stay = state.stay,
+                                loading = state.stayLoading,
+                                requesting = state.stayRequesting,
+                                error = state.stayError,
+                                onRequest = {
+                                    viewModel.clearStayError()
+                                    showStayRequest = true
+                                },
+                            )
+                        }
                     }
                     GuestView.Empty -> {
                         item(key = "book") {
                             BookHero(onBook = { viewModel.clearBookingError(); showBooking = true })
                         }
                         item(key = "how") { HowItWorks() }
+                        item(key = "stay") {
+                            GuestStayCard(
+                                stay = state.stay,
+                                loading = state.stayLoading,
+                                requesting = state.stayRequesting,
+                                error = state.stayError,
+                                onRequest = {
+                                    viewModel.clearStayError()
+                                    showStayRequest = true
+                                },
+                            )
+                        }
                     }
                     GuestView.Trip -> if (request != null) {
                         if (state.loadError != null) {
@@ -228,8 +264,28 @@ fun GuestHomeScreen(
                                 )
                             }
                         }
+                        item(key = "stay") {
+                            GuestStayCard(
+                                stay = state.stay,
+                                loading = state.stayLoading,
+                                requesting = state.stayRequesting,
+                                error = state.stayError,
+                                onRequest = {
+                                    viewModel.clearStayError()
+                                    showStayRequest = true
+                                },
+                            )
+                        }
                     }
                 }
+            }
+        }
+    }
+
+    if (showStayRequest) {
+        ConveneModalBottomSheet(onDismissRequest = { if (!state.stayRequesting) showStayRequest = false }) {
+            AccommodationRequestSheet { draft ->
+                viewModel.requestStay(draft) { showStayRequest = false }
             }
         }
     }
@@ -365,6 +421,72 @@ private fun BookHero(onBook: () -> Unit) {
             Text("Book a cab", Modifier.padding(start = ConveneSpacing.sm))
         }
     }
+}
+
+@Composable
+private fun GuestStayCard(
+    stay: SelfAccommodationStatus,
+    loading: Boolean,
+    requesting: Boolean,
+    error: String?,
+    onRequest: () -> Unit,
+) {
+    val tone = when (stay.state) {
+        SelfAccommodationState.ALLOTTED -> StatusTone.Positive
+        SelfAccommodationState.REQUESTED -> StatusTone.Attention
+        SelfAccommodationState.NOT_REQUESTED -> StatusTone.Neutral
+    }
+    val headline = when (stay.state) {
+        SelfAccommodationState.ALLOTTED ->
+            buildString {
+                append(stay.poolName ?: "Room assigned")
+                stay.roomNumber?.let { append(" · $it") }
+            }
+        SelfAccommodationState.REQUESTED -> "Stay requested"
+        SelfAccommodationState.NOT_REQUESTED -> "Need a room?"
+    }
+    val body = when (stay.state) {
+        SelfAccommodationState.ALLOTTED -> stay.windowLabel() ?: "The desk assigned your room."
+        SelfAccommodationState.REQUESTED -> stay.windowLabel() ?: "Waiting for the accommodation desk."
+        SelfAccommodationState.NOT_REQUESTED -> "Ask the desk for a room on campus."
+    }
+    DetailHeroCard {
+        DetailHeroHeader(
+            title = headline,
+            overline = "Stay",
+            status = stay.state.name.replace('_', ' '),
+            statusTone = tone,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Hotel, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = ConveneSpacing.sm),
+            )
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        if (stay.state == SelfAccommodationState.NOT_REQUESTED && !loading) {
+            Button(
+                onClick = onRequest,
+                enabled = !requesting,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (requesting) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Request stay")
+                }
+            }
+        }
+    }
+}
+
+private fun SelfAccommodationStatus.windowLabel(): String? {
+    val start = checkInAt ?: return null
+    val end = checkOutAt
+    return if (end != null) "${formatDay(start)} → ${formatDay(end)}" else formatDay(start)
 }
 
 @Composable

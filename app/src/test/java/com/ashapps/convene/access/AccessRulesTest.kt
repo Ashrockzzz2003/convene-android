@@ -13,6 +13,8 @@ import com.ashapps.convene.access.AccessRules.visibleMainTabs
 import com.ashapps.convene.data.model.OrgMembership
 import com.ashapps.convene.data.model.User
 import com.ashapps.convene.data.model.Vertical
+import com.ashapps.convene.data.model.deskName
+import com.ashapps.convene.data.model.label
 import com.ashapps.convene.navigation.MainTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +30,14 @@ class AccessRulesTest {
     fun superAdmin_seesAllTabs_andCanVenueWrite() {
         val user = User(email = "super@x.com", isPlatformAdministrator = true)
         assertEquals(
-            listOf(MainTab.Hub, MainTab.Transport, MainTab.Stay, MainTab.Finance, MainTab.PR),
+            listOf(
+                MainTab.Hub,
+                MainTab.Registrations,
+                MainTab.Transport,
+                MainTab.Stay,
+                MainTab.Finance,
+                MainTab.PR,
+            ),
             user.visibleMainTabs(),
         )
         assertTrue(user.canVenueWrite())
@@ -52,7 +61,10 @@ class AccessRulesTest {
                 OrgMembership(transportOrg, "transport", "admin"),
             ),
         )
-        assertEquals(listOf(MainTab.Transport), user.visibleMainTabs())
+        assertEquals(
+            listOf(MainTab.Registrations, MainTab.Transport, MainTab.Finance),
+            user.visibleMainTabs(),
+        )
         assertTrue(user.can(Perm.TRANSPORT_ALLOT, transportOrg))
         assertFalse(user.can(Perm.PROCUREMENT_APPROVE, financeOrg))
         assertFalse(user.canVenueWrite())
@@ -67,7 +79,10 @@ class AccessRulesTest {
                 OrgMembership("org-accommodation", "accommodation", "admin"),
             ),
         )
-        assertEquals(listOf(MainTab.Stay), user.visibleMainTabs())
+        assertEquals(
+            listOf(MainTab.Registrations, MainTab.Stay, MainTab.Finance),
+            user.visibleMainTabs(),
+        )
         assertFalse(user.canVenueWrite())
     }
 
@@ -79,10 +94,10 @@ class AccessRulesTest {
                 OrgMembership(financeOrg, "finance", "member"),
             ),
         )
-        assertEquals(listOf(MainTab.Finance), user.visibleMainTabs())
+        assertEquals(listOf(MainTab.Work, MainTab.Finance), user.visibleMainTabs())
         assertTrue(user.can(Perm.PROCUREMENT_READ, financeOrg))
+        assertTrue(user.can(Perm.BILL_WRITE, financeOrg))
         assertFalse(user.can(Perm.PROCUREMENT_APPROVE, financeOrg))
-        assertFalse(user.can(Perm.BILL_WRITE, financeOrg))
     }
 
     @Test
@@ -91,7 +106,19 @@ class AccessRulesTest {
             email = "hall@x.com",
             memberships = listOf(OrgMembership("org-hall", "hall", "admin")),
         )
-        assertEquals(listOf(MainTab.Hub), user.visibleMainTabs())
+        assertEquals(
+            listOf(MainTab.Hub, MainTab.Registrations, MainTab.Finance),
+            user.visibleMainTabs(),
+        )
+    }
+
+    @Test
+    fun hallMember_workAndFinance_notHub() {
+        val user = User(
+            email = "hm@x.com",
+            memberships = listOf(OrgMembership("org-hall", "hall", "member")),
+        )
+        assertEquals(listOf(MainTab.Work, MainTab.Finance), user.visibleMainTabs())
     }
 
     @Test
@@ -130,5 +157,18 @@ class AccessRulesTest {
         assertEquals(all, general.staffWritableVerticals())
         assertEquals(setOf(Vertical.FOOD), foodAdmin.staffWritableVerticals())
         assertTrue(foodMember.staffWritableVerticals().isEmpty())
+    }
+
+    @Test
+    fun deskLabels_matchWebNaming() {
+        assertEquals("Design", MainTab.PR.title)
+        assertEquals("Design", deskName("pr"))
+        assertEquals("Design", deskName("design"))
+        assertEquals("Design", Vertical.PR.label())
+        assertEquals("Design", Vertical.DESIGN.label())
+        assertEquals("Hall", deskName("hall"))
+        assertEquals("Finance", MainTab.Finance.title)
+        assertEquals("Work", MainTab.Work.title)
+        assertEquals("Regs", MainTab.Registrations.title)
     }
 }

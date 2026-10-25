@@ -5,5 +5,11 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:colorBackground">@color/convene_background</item>
+        <item name="android:fontFamily">@font/google_sans_family</item>
+        <item name="android:textViewStyle">@style/Widget.Convene.TextView</item>
+    </style>
+
+    <style name="Widget.Convene.TextView" parent="android:Widget.TextView">
+        <item name="android:fontFamily">@font/google_sans_family</item>
     </style>
 </resources>

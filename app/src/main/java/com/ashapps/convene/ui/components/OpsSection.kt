@@ -32,6 +32,7 @@ fun OpsSection(
     entryCount: Int = 0,
     onPosters: (() -> Unit)? = null,
     onProposePoster: (() -> Unit)? = null,
+    onFinance: (() -> Unit)? = null,
     statusEnabled: Boolean = true,
     notifyEnabled: Boolean = true,
     staffEnabled: Boolean = true,
@@ -42,45 +43,10 @@ fun OpsSection(
     Column(verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm)) {
         DetailSectionLabel("Ops")
         Column(verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm)) {
-            if (onProposePoster != null) {
-                OpsRow(
-                    title = "Propose poster",
-                    supporting = if (proposePosterEnabled) {
-                        "Start a PR artwork request"
-                    } else {
-                        "Not available for your role"
-                    },
-                    icon = Icons.Outlined.Campaign,
-                    onClick = onProposePoster,
-                    enabled = proposePosterEnabled,
-                )
-            }
-            if (onPosters != null) {
-                OpsRow(
-                    title = "Posters",
-                    supporting = if (postersEnabled) "Artwork for this place" else "Not available for your role",
-                    icon = Icons.Outlined.Groups,
-                    onClick = onPosters,
-                    enabled = postersEnabled,
-                )
-            }
-            if (onEntries != null) {
-                OpsRow(
-                    title = "Entries",
-                    supporting = if (entriesEnabled) {
-                        "$entryCount checked in"
-                    } else {
-                        "Not available for your role"
-                    },
-                    icon = Icons.Outlined.HowToReg,
-                    onClick = onEntries,
-                    enabled = entriesEnabled,
-                )
-            }
             if (onStaff != null) {
                 OpsRow(
-                    title = "Staff assignments",
-                    supporting = if (staffEnabled) "Who is on this" else "Not available for your role",
+                    title = "People",
+                    supporting = if (staffEnabled) "Who is on this place" else "Not available for your role",
                     icon = Icons.Outlined.Groups,
                     onClick = onStaff,
                     enabled = staffEnabled,
@@ -100,6 +66,49 @@ fun OpsSection(
                 onClick = onNotify,
                 enabled = notifyEnabled,
             )
+            if (onEntries != null) {
+                OpsRow(
+                    title = "Entries",
+                    supporting = if (entriesEnabled) {
+                        "$entryCount checked in"
+                    } else {
+                        "Not available for your role"
+                    },
+                    icon = Icons.Outlined.HowToReg,
+                    onClick = onEntries,
+                    enabled = entriesEnabled,
+                )
+            }
+            if (onPosters != null) {
+                OpsRow(
+                    title = "Posters",
+                    supporting = if (postersEnabled) "Artwork for this place" else "Not available for your role",
+                    icon = Icons.Outlined.Groups,
+                    onClick = onPosters,
+                    enabled = postersEnabled,
+                )
+            }
+            if (onFinance != null) {
+                OpsRow(
+                    title = "Finance",
+                    supporting = "Spend and bills for this place",
+                    icon = Icons.Outlined.Campaign,
+                    onClick = onFinance,
+                )
+            }
+            if (onProposePoster != null) {
+                OpsRow(
+                    title = "Propose poster",
+                    supporting = if (proposePosterEnabled) {
+                        "Start a Design artwork request"
+                    } else {
+                        "Not available for your role"
+                    },
+                    icon = Icons.Outlined.Campaign,
+                    onClick = onProposePoster,
+                    enabled = proposePosterEnabled,
+                )
+            }
         }
     }
 }

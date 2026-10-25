@@ -11,9 +11,11 @@ import com.ashapps.convene.data.model.CabRequest
 import com.ashapps.convene.data.model.CabRequestDraft
 import com.ashapps.convene.data.model.CabType
 import com.ashapps.convene.data.model.LegSchedule
+import com.ashapps.convene.data.model.StaffMember
 import com.ashapps.convene.data.model.TransportFleetAssignment
 import com.ashapps.convene.data.model.TransportLeg
 import com.ashapps.convene.data.remote.OrgCatalog
+import com.ashapps.convene.data.service.StaffService
 import com.ashapps.convene.data.service.TransportService
 import com.ashapps.convene.di.ConveneSession
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,11 +40,13 @@ data class TransportUiState(
     val creating: Boolean = false,
     /** Short confirmation for a snackbar; cleared via [TransportViewModel.consumeNotice]. */
     val notice: String? = null,
+    val directoryGuests: List<StaffMember> = emptyList(),
 )
 
 @HiltViewModel
 class TransportViewModel @Inject constructor(
     private val service: TransportService,
+    private val staffService: StaffService,
     private val session: ConveneSession,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TransportUiState())
@@ -69,9 +73,13 @@ class TransportViewModel @Inject constructor(
         val orgId = OrgCatalog.bySlug.getValue(OrgSlug.Transport)
         val user = session.currentUser.value
         val list = service.fetchRequests()
+        val guests = runCatching {
+            staffService.listMembers().filter { it.isDirectoryGuest }
+        }.getOrDefault(_state.value.directoryGuests)
         _state.update {
             it.copy(
                 requests = list,
+                directoryGuests = guests,
                 canRequest = user?.can(Perm.TRANSPORT_REQUEST, orgId) == true,
                 canAllot = user?.canAllotTransport(orgId) == true,
                 loading = false,

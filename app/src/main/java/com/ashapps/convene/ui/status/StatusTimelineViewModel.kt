@@ -2,7 +2,10 @@ package com.ashapps.convene.ui.status
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ashapps.convene.access.AccessRules.canStaffWrite
 import com.ashapps.convene.access.AccessRules.canStatusWrite
+import com.ashapps.convene.access.AccessRules.isGeneral
+import com.ashapps.convene.access.AccessRules.isSuper
 import com.ashapps.convene.api.ApiException
 import com.ashapps.convene.data.model.StatusCategory
 import com.ashapps.convene.data.model.StatusSource
@@ -88,6 +91,31 @@ class StatusTimelineViewModel @Inject constructor(
                 _state.update { it.copy(errorMessage = error.failure.userMessage) }
             } catch (_: Exception) {
                 _state.update { it.copy(errorMessage = "Couldn’t post status update.") }
+            }
+        }
+    }
+
+    fun canEdit(entry: StatusUpdateEntry): Boolean {
+        if (entry.source != StatusSource.MANUAL) return false
+        val user = session.currentUser.value ?: return false
+        return user.isSuper() ||
+            user.isGeneral() ||
+            user.canStaffWrite(_state.value.orgId) ||
+            entry.authorUserId == user.id ||
+            entry.authorEmail.equals(user.email, ignoreCase = true)
+    }
+
+    fun update(entry: StatusUpdateEntry, message: String, category: StatusCategory) = target?.let {
+        if (!canEdit(entry)) return@let
+        viewModelScope.launch {
+            _state.update { it.copy(errorMessage = null) }
+            try {
+                service.update(entry.copy(message = message.trim(), category = category))
+                refresh()
+            } catch (error: ApiException) {
+                _state.update { it.copy(errorMessage = error.failure.userMessage) }
+            } catch (_: Exception) {
+                _state.update { it.copy(errorMessage = "Couldn’t update status.") }
             }
         }
     }

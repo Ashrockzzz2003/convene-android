@@ -8,7 +8,11 @@ import com.ashapps.convene.data.model.CabRequestDraft
 import com.ashapps.convene.data.model.ChangeRequestIntent
 import com.ashapps.convene.data.model.LegSchedule
 import com.ashapps.convene.data.model.LegStatus
+import com.ashapps.convene.data.model.SelfAccommodationState
+import com.ashapps.convene.data.model.SelfAccommodationStatus
+import com.ashapps.convene.data.model.StayRequestDraft
 import com.ashapps.convene.data.model.TransportLeg
+import com.ashapps.convene.data.service.AccommodationService
 import com.ashapps.convene.data.service.TransportService
 import com.ashapps.convene.di.ConveneSession
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,11 +41,16 @@ data class GuestTripUiState(
     val updateError: String? = null,
     /** One-shot confirmation for a snackbar; cleared via [GuestTripViewModel.consumeNotice]. */
     val notice: String? = null,
+    val stay: SelfAccommodationStatus = SelfAccommodationStatus(SelfAccommodationState.NOT_REQUESTED),
+    val stayLoading: Boolean = true,
+    val stayRequesting: Boolean = false,
+    val stayError: String? = null,
 )
 
 @HiltViewModel
 class GuestTripViewModel @Inject constructor(
     private val service: TransportService,
+    private val stayService: AccommodationService,
     private val session: ConveneSession,
 ) : ViewModel() {
     private val _state = MutableStateFlow(GuestTripUiState())
@@ -53,6 +62,7 @@ class GuestTripViewModel @Inject constructor(
             _state.update { it.copy(guestName = name, guestEmail = user.email, firstName = name.firstWord()) }
         }
         load()
+        loadStay()
     }
 
     private fun nameFromEmail(email: String): String =
@@ -212,6 +222,54 @@ class GuestTripViewModel @Inject constructor(
     fun clearBookingError() = _state.update { it.copy(bookingError = null) }
 
     fun consumeNotice() = _state.update { it.copy(notice = null) }
+
+    fun loadStay(quiet: Boolean = false): Job = viewModelScope.launch {
+        if (!quiet) _state.update { it.copy(stayLoading = it.stay.state == SelfAccommodationState.NOT_REQUESTED && it.stay.poolName == null) }
+        try {
+            val stay = stayService.fetchMyStatus()
+            _state.update { it.copy(stay = stay, stayLoading = false, stayError = null) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            _state.update {
+                it.copy(
+                    stayLoading = false,
+                    stayError = if (quiet) it.stayError else error.message("Couldn’t load your stay."),
+                )
+            }
+        }
+    }
+
+    fun requestStay(draft: StayRequestDraft, onDone: () -> Unit) {
+        if (_state.value.stayRequesting) return
+        viewModelScope.launch {
+            _state.update { it.copy(stayRequesting = true, stayError = null) }
+            try {
+                stayService.requestStay(draft)
+                val stay = stayService.fetchMyStatus()
+                _state.update {
+                    it.copy(
+                        stay = stay,
+                        stayRequesting = false,
+                        stayError = null,
+                        notice = "Stay request sent. The desk will assign a room.",
+                    )
+                }
+                onDone()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        stayRequesting = false,
+                        stayError = error.message("Couldn’t send your stay request. Try again."),
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearStayError() = _state.update { it.copy(stayError = null) }
 
     private fun Exception.message(fallback: String): String = when (this) {
         is ApiException -> failure.userMessage

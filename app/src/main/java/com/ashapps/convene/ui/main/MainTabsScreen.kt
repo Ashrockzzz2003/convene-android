@@ -32,7 +32,6 @@ import com.ashapps.convene.ui.accommodation.PoolDetailScreen
 import com.ashapps.convene.ui.accommodation.RoomDetailScreen
 import com.ashapps.convene.ui.accommodation.StayHomeScreen
 import com.ashapps.convene.ui.accommodation.StayViewModel
-import com.ashapps.convene.ui.event.AllEventsScreen
 import com.ashapps.convene.ui.event.EventDetailScreen
 import com.ashapps.convene.ui.event.EventEntriesScreen
 import com.ashapps.convene.ui.event.EventEntriesViewModel
@@ -47,13 +46,18 @@ import com.ashapps.convene.ui.posters.PosterDetailScreen
 import com.ashapps.convene.ui.posters.PosterFormSheet
 import com.ashapps.convene.ui.posters.PosterListScreen
 import com.ashapps.convene.ui.posters.PostersViewModel
+import com.ashapps.convene.ui.staff.MyWorkScreen
+import com.ashapps.convene.ui.staff.PlacePeopleScreen
 import com.ashapps.convene.ui.staff.StaffAssignmentsScreen
 import com.ashapps.convene.ui.staff.StaffDirectoryScreen
+import com.ashapps.convene.ui.staff.StaffPersonScreen
+import com.ashapps.convene.ui.staff.WorkItemScreen
 import com.ashapps.convene.ui.status.StatusTimelineEditorScreen
 import com.ashapps.convene.ui.transport.CabsAdminScreen
 import com.ashapps.convene.ui.transport.GuestHomeScreen
 import com.ashapps.convene.ui.transport.TransportDetailScreen
 import com.ashapps.convene.ui.transport.TransportViewModel
+import com.ashapps.convene.ui.users.RegistrationsScreen
 import com.ashapps.convene.ui.venue.AllVenuesScreen
 import com.ashapps.convene.ui.venue.VenueDetailScreen
 import java.util.UUID
@@ -77,20 +81,29 @@ fun MainTabsScreen(
     val canOpenStaff = remember(user) {
         user?.let { AccessRules.run { it.canStaffReadAnywhere() } } == true
     }
+    val canWriteStaff = remember(user) {
+        user?.let { AccessRules.run { it.canStaffWriteAnywhere() } } == true
+    }
+    val approveGlobally = remember(user) {
+        user?.let { AccessRules.run { it.isSuper() || it.isGeneral() } } == true
+    }
 
-    var selectedTab by rememberSaveable { mutableStateOf(MainTab.Hub) }
+    var selectedTab by rememberSaveable { mutableStateOf(MainTab.Work) }
     LaunchedEffect(visibleTabs) {
         if (visibleTabs.isNotEmpty() && selectedTab !in visibleTabs) {
             selectedTab = visibleTabs.first()
         }
     }
+    val hasWorkTab = MainTab.Work in visibleTabs
     var showAccount by remember { mutableStateOf(false) }
     val motionScheme = MaterialTheme.motionScheme
 
+    val workStack = rememberNavBackStack(WorkHome)
     val hubStack = rememberNavBackStack(HubHome)
     val transportStack = rememberNavBackStack(TransportHome)
     val stayStack = rememberNavBackStack(StayHome)
-    val financeStack = rememberNavBackStack(FinanceHome)
+    val registrationsStack = rememberNavBackStack(Registrations)
+    val financeStack = rememberNavBackStack(FinanceHome())
     val prStack = rememberNavBackStack(PrHome)
 
     if (visibleTabs.isEmpty()) {
@@ -102,14 +115,19 @@ fun MainTabsScreen(
             ConveneModalBottomSheet(
                 onDismissRequest = { showAccount = false },
             ) {
-                AccountSheet(session = session, onDismiss = { showAccount = false })
+                AccountSheet(
+                    session = session,
+                    onDismiss = { showAccount = false },
+                )
             }
         }
         return
     }
 
     val currentStack = when (selectedTab) {
+        MainTab.Work -> workStack
         MainTab.Hub -> hubStack
+        MainTab.Registrations -> registrationsStack
         MainTab.Transport -> transportStack
         MainTab.Stay -> stayStack
         MainTab.Finance -> financeStack
@@ -195,22 +213,72 @@ fun MainTabsScreen(
                     ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()))
             },
             entryProvider = entryProvider {
+                entry<WorkHome> {
+                    MyWorkScreen(
+                        onAccount = { showAccount = true },
+                        onWorkItem = { workStack.add(WorkItem(it.toString())) },
+                        onPeople = if (canWriteStaff) {
+                            { workStack.add(StaffDirectory) }
+                        } else {
+                            null
+                        },
+                    )
+                }
                 entry<HubHome> {
                     HubScreen(
                         onStaff = { hubStack.add(StaffDirectory) },
+                        onMyWork = if (hasWorkTab) {
+                            { selectedTab = MainTab.Work }
+                        } else {
+                            null
+                        },
                         onAccount = { showAccount = true },
                         onAllVenues = { hubStack.add(AllVenues) },
-                        onAllEvents = { hubStack.add(AllEvents) },
                         onVenue = { hubStack.add(VenueDetail(it.toString())) },
-                        onEvent = { hubStack.add(EventDetail(it.toString())) },
                         canCreateVenue = canVenueWrite,
-                        canCreateEvent = canEventWrite,
+                        canShowHidden = canVenueWrite,
                         viewModel = hubViewModel,
+                    )
+                }
+                entry<Registrations> {
+                    RegistrationsScreen(
+                        onAccount = { showAccount = true },
+                        onStayRoom = { poolId, roomId ->
+                            selectedTab = MainTab.Stay
+                            stayStack.add(RoomDetail(poolId.toString(), roomId.toString()))
+                        },
                     )
                 }
                 entry<StaffDirectory> {
                     StaffDirectoryScreen(
                         onBack = { currentStack.removeLastOrNull() },
+                        onPerson = { currentStack.add(StaffPerson(it.toString())) },
+                    )
+                }
+                entry<StaffPerson> { key ->
+                    StaffPersonScreen(
+                        userId = key.userId,
+                        onBack = { currentStack.removeLastOrNull() },
+                        onWorkItem = { currentStack.add(WorkItem(it.toString())) },
+                    )
+                }
+                entry<WorkItem> { key ->
+                    WorkItemScreen(
+                        id = key.id,
+                        onBack = { currentStack.removeLastOrNull() },
+                        onStatus = { type, id ->
+                            currentStack.add(StatusTimeline(type, id))
+                        },
+                    )
+                }
+                entry<PlacePeople> { key ->
+                    PlacePeopleScreen(
+                        venueId = key.venueId,
+                        eventId = key.eventId,
+                        orgId = key.orgId,
+                        onBack = { currentStack.removeLastOrNull() },
+                        onPerson = { currentStack.add(StaffPerson(it.toString())) },
+                        onWorkItem = { currentStack.add(WorkItem(it.toString())) },
                     )
                 }
                 entry<AllVenues> {
@@ -219,16 +287,6 @@ fun MainTabsScreen(
                         onBack = { hubStack.removeLastOrNull() },
                         onVenue = { hubStack.add(VenueDetail(it.toString())) },
                         canCreateVenue = canVenueWrite,
-                        viewModel = hubViewModel,
-                    )
-                }
-                entry<AllEvents> {
-                    AllEventsScreen(
-                        events = hubState.events,
-                        venues = hubState.venues,
-                        onBack = { hubStack.removeLastOrNull() },
-                        onEvent = { hubStack.add(EventDetail(it.toString())) },
-                        canCreateEvent = canEventWrite,
                         viewModel = hubViewModel,
                     )
                 }
@@ -241,11 +299,23 @@ fun MainTabsScreen(
                             onBack = { hubStack.removeLastOrNull() },
                             onEvent = { hubStack.add(EventDetail(it.toString())) },
                             onStatus = { hubStack.add(StatusTimeline(StatusTargetType.VENUE.name, venue.id.toString())) },
-                            onStaff = { hubStack.add(StaffAssignments(StatusTargetType.VENUE.name, venue.id.toString())) },
+                            onStaff = {
+                                hubStack.add(
+                                    PlacePeople(
+                                        venueId = venue.id.toString(),
+                                        orgId = venue.orgId,
+                                    ),
+                                )
+                            },
+                            onFinance = {
+                                selectedTab = MainTab.Finance
+                                financeStack.add(FinanceHome(venue.id.toString()))
+                            },
                             onNotify = { hubStack.add(NotifyTarget(StatusTargetType.VENUE.name, venue.id.toString())) },
                             onPosters = { hubStack.add(VenuePosters(venue.id.toString())) },
                             onProposePoster = { hubStack.add(ProposePoster(venueId = venue.id.toString())) },
                             canEditVenue = canVenueWrite,
+                            canCreateEvent = canEventWrite,
                             viewModel = hubViewModel,
                         )
                     }
@@ -264,7 +334,15 @@ fun MainTabsScreen(
                             onBack = { hubStack.removeLastOrNull() },
                             onEntries = { hubStack.add(EventEntries(key.id)) },
                             onStatus = { hubStack.add(StatusTimeline(StatusTargetType.EVENT.name, key.id)) },
-                            onStaff = { hubStack.add(StaffAssignments(StatusTargetType.EVENT.name, key.id)) },
+                            onStaff = {
+                                hubStack.add(
+                                    PlacePeople(
+                                        venueId = item.event.venueId.toString(),
+                                        eventId = key.id,
+                                        orgId = hubState.venues.firstOrNull { it.id == item.event.venueId }?.orgId,
+                                    ),
+                                )
+                            },
                             onNotify = { hubStack.add(NotifyTarget(StatusTargetType.EVENT.name, key.id)) },
                             onPosters = { hubStack.add(EventPosters(key.id)) },
                             onProposePoster = {
@@ -290,6 +368,7 @@ fun MainTabsScreen(
                         onBack = { hubStack.removeLastOrNull() },
                         onAddWalkIn = entriesViewModel::add,
                         onAddRegistered = entriesViewModel::addRegistered,
+                        onRegisterAttendee = entriesViewModel::registerAttendee,
                         onUpdate = entriesViewModel::update,
                         onRemove = entriesViewModel::remove,
                         onRefresh = { entriesViewModel.load(id) },
@@ -303,7 +382,7 @@ fun MainTabsScreen(
                     PosterListScreen(
                         onPoster = { hubStack.add(PosterDetail(it.toString())) },
                         viewModel = postersViewModel,
-                        title = "Hub › Posters",
+                        title = "Design › Posters",
                         subtitle = venueName,
                         onBack = { hubStack.removeLastOrNull() },
                     )
@@ -316,7 +395,7 @@ fun MainTabsScreen(
                     PosterListScreen(
                         onPoster = { hubStack.add(PosterDetail(it.toString())) },
                         viewModel = postersViewModel,
-                        title = "Hub › Posters",
+                        title = "Design › Posters",
                         subtitle = eventName,
                         onBack = { hubStack.removeLastOrNull() },
                     )
@@ -391,6 +470,9 @@ fun MainTabsScreen(
                 entry<StayHome> {
                     StayHomeScreen(
                         onPool = { stayStack.add(PoolDetail(it.toString())) },
+                        onRoom = { poolId, roomId ->
+                            stayStack.add(RoomDetail(poolId.toString(), roomId.toString()))
+                        },
                         viewModel = stayViewModel,
                         onStaff = if (canOpenStaff) {
                             { stayStack.add(StaffDirectory) }
@@ -425,8 +507,9 @@ fun MainTabsScreen(
                         )
                     }
                 }
-                entry<FinanceHome> {
+                entry<FinanceHome> { key ->
                     FinanceHomeScreen(
+                        venueId = key.venueId?.let(UUID::fromString),
                         onProcurement = { financeStack.add(ProcurementDetail(it.toString())) },
                         onBill = { financeStack.add(BillDetail(it.toString())) },
                         viewModel = financeViewModel,
@@ -452,6 +535,7 @@ fun MainTabsScreen(
                             linkedBills = linked,
                             canWrite = financeState.canWrite,
                             canApprove = financeViewModel.canActOnProcurement(item),
+                            approveGlobally = approveGlobally,
                             canBillWrite = financeState.canBillWrite,
                             staff = financeState.staff,
                             financeStaff = financeViewModel.staffForOrg(OrgCatalog.bySlug[OrgSlug.Finance]),
@@ -467,6 +551,9 @@ fun MainTabsScreen(
                             },
                             onSubmit = { financeViewModel.submitProcurement(item.id, it) },
                             onApprove = { financeViewModel.approveProcurement(item.id) },
+                            canDispatch = financeState.canDispatch,
+                            onDispatch = { financeViewModel.dispatchProcurement(item.id, it) },
+                            onUndispatch = { financeViewModel.undispatchProcurement(item.id, it) },
                             onReject = { financeViewModel.rejectProcurement(item.id, it) },
                             onCancel = { financeViewModel.cancelProcurement(item.id) },
                             onComment = { financeViewModel.addComment(item.id, it) },
@@ -489,7 +576,9 @@ fun MainTabsScreen(
                         BillDetailScreen(
                             item = bill,
                             procurementTitle = parent?.title,
+                            versions = financeState.billVersions,
                             canApprove = financeViewModel.canActOnBill(bill),
+                            approveGlobally = approveGlobally,
                             canBillWrite = financeState.canBillWrite,
                             financeStaff = financeViewModel.staffForOrg(OrgCatalog.bySlug[OrgSlug.Finance]),
                             verticalStaff = financeViewModel.staffForOrg(parent?.verticalOrgId),
@@ -506,6 +595,7 @@ fun MainTabsScreen(
                             onReject = { financeViewModel.rejectBill(bill.id, it) },
                             onDelete = { financeViewModel.deleteBill(bill.id) },
                             onOpenProcurement = { financeStack.add(ProcurementDetail(it.toString())) },
+                            onReplaceFile = { financeViewModel.replaceBillFile(it) },
                             onRefresh = { financeViewModel.loadBill(id) },
                         )
                     }
@@ -535,6 +625,7 @@ fun MainTabsScreen(
                             canWrite = posterState.canWrite,
                             canReview = posterState.canReview,
                             canActOnReview = posterState.canActOnReview(poster),
+                            approveGlobally = approveGlobally,
                             uploading = posterState.uploading,
                             errorMessage = posterState.errorMessage,
                             onBack = { currentStack.removeLastOrNull() },
@@ -578,6 +669,14 @@ fun MainTabsScreen(
             AccountSheet(
                 session = session,
                 onDismiss = { showAccount = false },
+                onMyWork = if (hasWorkTab) {
+                    {
+                        showAccount = false
+                        selectedTab = MainTab.Work
+                    }
+                } else {
+                    null
+                },
             )
         }
     }

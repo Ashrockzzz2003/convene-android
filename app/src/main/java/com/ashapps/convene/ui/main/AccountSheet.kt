@@ -35,6 +35,7 @@ import com.ashapps.convene.ui.components.DetailHeroCard
 import com.ashapps.convene.ui.components.DetailSecondaryAction
 import com.ashapps.convene.ui.components.FormSheetColumn
 import com.ashapps.convene.ui.components.StatusTone
+import com.ashapps.convene.ui.theme.ThemeModePicker
 import com.ashapps.convene.ui.components.TonalStatusChip
 import com.ashapps.convene.ui.theme.ConveneSpacing
 
@@ -42,6 +43,7 @@ import com.ashapps.convene.ui.theme.ConveneSpacing
 fun AccountSheet(
     session: ConveneSession,
     onDismiss: () -> Unit,
+    onMyWork: (() -> Unit)? = null,
 ) {
     val user by session.currentUser.collectAsStateWithLifecycle()
     val displayName = user?.resolvedDisplayName ?: "Convene user"
@@ -127,6 +129,15 @@ fun AccountSheet(
                     TonalStatusChip("Active", StatusTone.Info)
                 }
             }
+        }
+
+        ThemeModePicker()
+
+        onMyWork?.let { openWork ->
+            DetailSecondaryAction(
+                title = "Your work",
+                onClick = openWork,
+            )
         }
 
         DetailSecondaryAction(

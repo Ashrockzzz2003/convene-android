@@ -3,6 +3,7 @@ package com.ashapps.convene.data.service
 import com.ashapps.convene.data.model.AccommodationAllotResult
 import com.ashapps.convene.data.model.AccommodationGuest
 import com.ashapps.convene.data.model.AccommodationPool
+import com.ashapps.convene.data.model.AccommodationPoolDraft
 import com.ashapps.convene.data.model.AccommodationPoolStatus
 import com.ashapps.convene.data.model.AccommodationRoom
 import com.ashapps.convene.data.model.AccommodationRoomDraft
@@ -23,6 +24,10 @@ interface AccommodationService {
     suspend fun fetchPool(id: UUID): AccommodationPool
     suspend fun fetchMyStatus(): SelfAccommodationStatus
     suspend fun requestStay(draft: StayRequestDraft)
+    suspend fun createPool(draft: AccommodationPoolDraft): AccommodationPool
+    suspend fun updatePool(id: UUID, draft: AccommodationPoolDraft): AccommodationPool
+    suspend fun deletePool(id: UUID)
+    suspend fun moveRoom(poolId: UUID, roomId: UUID, destinationPoolId: UUID): AccommodationRoom
     suspend fun createRoom(poolId: UUID, draft: AccommodationRoomDraft): AccommodationRoom
     suspend fun updateRoom(poolId: UUID, roomId: UUID, draft: AccommodationRoomDraft): AccommodationRoom
     suspend fun deleteRoom(poolId: UUID, roomId: UUID)
@@ -54,7 +59,7 @@ class MockAccommodationService @Inject constructor() : AccommodationService {
                     AccommodationRoomType.TWIN,
                     2,
                     "Near reception",
-                    listOf(RoomAllotment(guest = guest)),
+                    allotments = listOf(RoomAllotment(guest = guest)),
                 ),
                 AccommodationRoom(
                     uuid("AC200002-0000-4000-8000-000000000002"),
@@ -103,6 +108,56 @@ class MockAccommodationService @Inject constructor() : AccommodationService {
             checkInAt = draft.checkInAt,
             checkOutAt = draft.checkOutAt,
         )
+    }
+
+    override suspend fun createPool(draft: AccommodationPoolDraft): AccommodationPool = lock.withLock {
+        DebugMockLatency.maybeDelay(180)
+        val pool = AccommodationPool(
+            id = UUID.randomUUID(),
+            name = draft.name.trim(),
+            location = draft.location.trim(),
+            status = AccommodationPoolStatus.READY,
+            latestStatus = "New pool",
+            rooms = emptyList(),
+        )
+        pools += pool
+        pool
+    }
+
+    override suspend fun updatePool(id: UUID, draft: AccommodationPoolDraft): AccommodationPool = lock.withLock {
+        DebugMockLatency.maybeDelay(180)
+        val index = pools.indexOfFirst { it.id == id }.also { check(it >= 0) { "Pool not found." } }
+        val updated = pools[index].copy(
+            name = draft.name.trim(),
+            location = draft.location.trim(),
+            latestStatus = "Pool updated",
+        )
+        pools[index] = updated
+        updated
+    }
+
+    override suspend fun deletePool(id: UUID) = lock.withLock {
+        DebugMockLatency.maybeDelay(180)
+        check(pools.removeAll { it.id == id }) { "Pool not found." }
+    }
+
+    override suspend fun moveRoom(
+        poolId: UUID,
+        roomId: UUID,
+        destinationPoolId: UUID,
+    ): AccommodationRoom = lock.withLock {
+        DebugMockLatency.maybeDelay(180)
+        val fromIndex = pools.indexOfFirst { it.id == poolId }.also { check(it >= 0) }
+        val toIndex = pools.indexOfFirst { it.id == destinationPoolId }.also { check(it >= 0) }
+        val rooms = pools[fromIndex].rooms.toMutableList()
+        val room = rooms.firstOrNull { it.id == roomId } ?: error("Room not found.")
+        rooms.removeAll { it.id == roomId }
+        pools[fromIndex] = pools[fromIndex].copy(rooms = rooms, latestStatus = "Room ${room.number} moved")
+        pools[toIndex] = pools[toIndex].copy(
+            rooms = pools[toIndex].rooms + room,
+            latestStatus = "Room ${room.number} arrived",
+        )
+        room
     }
 
     override suspend fun createRoom(poolId: UUID, draft: AccommodationRoomDraft): AccommodationRoom =

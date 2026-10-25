@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.CabRequest
 import com.ashapps.convene.data.model.CabRequestDraft
 import com.ashapps.convene.data.model.CabType
+import com.ashapps.convene.data.model.StaffMember
+import com.ashapps.convene.data.model.label
 import com.ashapps.convene.data.model.CampusLocation
 import com.ashapps.convene.data.model.ChangeRequestIntent
 import com.ashapps.convene.data.model.LegSchedule
@@ -82,11 +84,13 @@ private val changeNoteHints = listOf("Flight delayed", "Plans changed", "Wrong t
 fun NewRequestSheet(
     submitting: Boolean,
     error: String?,
+    guests: List<StaffMember> = emptyList(),
     onCreate: (CabRequestDraft) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var notes by rememberSaveable { mutableStateOf("") }
+    var guestQuery by rememberSaveable { mutableStateOf("") }
     var wantsPickup by rememberSaveable { mutableStateOf(true) }
     var wantsDrop by rememberSaveable { mutableStateOf(false) }
     val pickup = rememberLegScheduleState()
@@ -102,6 +106,47 @@ fun NewRequestSheet(
         SheetHeader("New transport request", "Book a pickup, a drop, or both. You can add the other one later.")
 
         SectionLabel("Guest")
+        if (guests.isNotEmpty()) {
+            OutlinedTextField(
+                guestQuery,
+                { guestQuery = it },
+                Modifier.fillMaxWidth(),
+                label = { Text("Find existing guest") },
+                singleLine = true,
+            )
+            val matches = remember(guestQuery, guests) {
+                val q = guestQuery.trim()
+                if (q.isBlank()) guests.take(6)
+                else guests.filter {
+                    it.name.contains(q, true) || it.email.contains(q, true)
+                }.take(8)
+            }
+            matches.forEach { guest ->
+                Surface(
+                    onClick = {
+                        name = guest.name
+                        email = guest.email
+                        guestQuery = guest.name
+                    },
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(ConveneSpacing.md)) {
+                        Text(guest.name, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            buildString {
+                                append(guest.email)
+                                guest.category.let { append(" · ${it.label()}") }
+                                guest.conferenceRole?.let { append(" · ${it.label()}") }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
         OutlinedTextField(
             name,
             { name = it },

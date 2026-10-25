@@ -2,18 +2,22 @@ package com.ashapps.convene.data.service
 
 import com.ashapps.convene.api.ApiHandler
 import com.ashapps.convene.data.model.BillDraft
+import com.ashapps.convene.data.model.BillFileReplaceDraft
 import com.ashapps.convene.data.model.BillStatus
 import com.ashapps.convene.data.model.BillUploadDraft
 import com.ashapps.convene.data.model.FinanceBill
 import com.ashapps.convene.data.model.FinanceComment
 import com.ashapps.convene.data.model.FinanceProcurement
+import com.ashapps.convene.data.model.FinanceSettlement
 import com.ashapps.convene.data.model.FinanceTimelineEvent
 import com.ashapps.convene.data.model.FinanceWorkflowStatus
 import com.ashapps.convene.data.model.Money
 import com.ashapps.convene.data.model.ProcurementDraft
+import com.ashapps.convene.data.model.ProcurementSummary
 import com.ashapps.convene.data.model.StageAssignee
 import com.ashapps.convene.data.remote.ConfirmBillRequest
 import com.ashapps.convene.data.remote.CreateProcurementRequest
+import com.ashapps.convene.data.remote.DispatchAmountRequest
 import com.ashapps.convene.data.remote.ObjectStoreUploader
 import com.ashapps.convene.data.remote.PatchProcurementRequest
 import com.ashapps.convene.data.remote.ProcurementApi
@@ -35,6 +39,9 @@ import kotlinx.coroutines.sync.withLock
 
 interface FinanceService {
     suspend fun fetchProcurements(): List<FinanceProcurement>
+    suspend fun fetchSummary(): ProcurementSummary
+    suspend fun dispatch(id: UUID, amountCents: Long): FinanceProcurement
+    suspend fun undispatch(id: UUID, amountCents: Long): FinanceProcurement
     suspend fun fetchProcurement(id: UUID): FinanceProcurement
     suspend fun fetchBills(): List<FinanceBill>
     suspend fun fetchBill(id: UUID): FinanceBill
@@ -52,6 +59,8 @@ interface FinanceService {
     suspend fun approveBill(id: UUID): FinanceBill
     suspend fun rejectBill(id: UUID, reason: String): FinanceBill
     suspend fun deleteBill(id: UUID)
+    suspend fun listBillVersions(lineageId: UUID): List<FinanceBill>
+    suspend fun replaceBillFile(draft: BillFileReplaceDraft): FinanceBill
 
     /** Mock-only / legacy — HTTP bills are file uploads, not metadata editors. */
     suspend fun createBill(draft: BillDraft)
@@ -70,6 +79,28 @@ class HttpFinanceService @Inject constructor(
 
     override suspend fun fetchProcurements(): List<FinanceProcurement> = api.runCatching {
         api.unwrap(procurementApi.list()).map { it.toFinanceProcurement() }
+    }
+
+    override suspend fun fetchSummary(): ProcurementSummary = api.runCatching {
+        val dto = api.unwrap(procurementApi.summary())
+        ProcurementSummary(
+            incomeRupees = dto.incomeRupees,
+            availableRupees = dto.availableRupees,
+            pendingDispatchRupees = dto.pendingDispatchRupees,
+            dispatchedRupees = dto.dispatchedRupees,
+        )
+    }
+
+    override suspend fun dispatch(id: UUID, amountCents: Long): FinanceProcurement = api.runCatching {
+        api.unwrap(
+            procurementApi.dispatch(id.toString(), DispatchAmountRequest(amountCents)),
+        ).toFinanceProcurement()
+    }
+
+    override suspend fun undispatch(id: UUID, amountCents: Long): FinanceProcurement = api.runCatching {
+        api.unwrap(
+            procurementApi.undispatch(id.toString(), DispatchAmountRequest(amountCents)),
+        ).toFinanceProcurement()
     }
 
     override suspend fun fetchProcurement(id: UUID): FinanceProcurement = api.runCatching {
@@ -228,6 +259,41 @@ class HttpFinanceService @Inject constructor(
         }
     }
 
+    override suspend fun listBillVersions(lineageId: UUID): List<FinanceBill> = api.runCatching {
+        api.unwrap(procurementApi.listBillVersions(lineageId.toString())).map { it.toFinanceBill() }
+    }
+
+    override suspend fun replaceBillFile(draft: BillFileReplaceDraft): FinanceBill = api.runCatching {
+        requireDirectUploadSize(draft.bytes)
+        val fileType = draft.mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+        val lineageId = draft.lineageId.toString()
+        val presign = api.unwrap(
+            procurementApi.presignBillFile(
+                lineageId = lineageId,
+                body = PresignBillRequest(
+                    fileName = draft.fileName,
+                    fileType = fileType,
+                ),
+            ),
+        )
+        objectStore.put(
+            url = presign.url,
+            headers = presign.headers,
+            bytes = draft.bytes,
+            fallbackContentType = fileType,
+        )
+        api.unwrap(
+            procurementApi.confirmBillFile(
+                lineageId = lineageId,
+                body = ConfirmBillRequest(
+                    billId = presign.billId,
+                    fileName = draft.fileName,
+                    fileType = fileType,
+                ),
+            ),
+        ).toFinanceBill()
+    }
+
     override suspend fun createBill(draft: BillDraft) {
         error("HTTP bills require uploadBill(BillUploadDraft).")
     }
@@ -314,6 +380,8 @@ class MockFinanceService @Inject constructor() : FinanceService {
             vendorName = "Saffron Kitchens",
             amount = Money(8_420_000),
             status = FinanceWorkflowStatus.APPROVED,
+            settlement = FinanceSettlement.PENDING_DISPATCH,
+            pendingDispatchCents = 8_420_000,
             linkedBillIds = listOf(bill2),
             bills = listOf(
                 FinanceBill(
@@ -347,6 +415,61 @@ class MockFinanceService @Inject constructor() : FinanceService {
     override suspend fun fetchProcurements() = lock.withLock {
         DebugMockLatency.maybeDelay(180)
         procurements.toList()
+    }
+
+    override suspend fun fetchSummary() = lock.withLock {
+        DebugMockLatency.maybeDelay(120)
+        val pending = procurements.sumOf { it.pendingDispatchCents ?: 0L }
+        val dispatched = procurements.sumOf { it.dispatchedCents ?: 0L }
+        val income = 2_500_000L
+        ProcurementSummary(
+            incomeRupees = income,
+            availableRupees = income - dispatched / 100,
+            pendingDispatchRupees = pending / 100,
+            dispatchedRupees = dispatched / 100,
+        )
+    }
+
+    override suspend fun dispatch(id: UUID, amountCents: Long) = lock.withLock {
+        require(amountCents > 0)
+        val index = procurements.indexOfFirst { it.id == id }.also { check(it >= 0) }
+        val current = procurements[index]
+        check(current.status == FinanceWorkflowStatus.APPROVED)
+        val amount = current.amount.paise
+        val marked = current.dispatchedCents ?: 0L
+        check(current.settlement != FinanceSettlement.DISPATCHED && marked < amount)
+        val next = (marked + amountCents).coerceAtMost(amount)
+        val updated = current.copy(
+            dispatchedCents = next,
+            pendingDispatchCents = amount - next,
+            settlement = if (next >= amount) FinanceSettlement.DISPATCHED else FinanceSettlement.PARTIALLY_DISPATCHED,
+            timeline = current.timeline + FinanceTimelineEvent("Dispatched", "₹${next / 100}"),
+        )
+        procurements[index] = updated
+        updated
+    }
+
+    override suspend fun undispatch(id: UUID, amountCents: Long) = lock.withLock {
+        require(amountCents > 0)
+        val index = procurements.indexOfFirst { it.id == id }.also { check(it >= 0) }
+        val current = procurements[index]
+        val amount = current.amount.paise
+        val marked = current.dispatchedCents ?: 0L
+        check(marked > 0 && amountCents <= marked)
+        val next = marked - amountCents
+        val settlement = when {
+            next <= 0L -> FinanceSettlement.PENDING_DISPATCH
+            next >= amount -> FinanceSettlement.DISPATCHED
+            else -> FinanceSettlement.PARTIALLY_DISPATCHED
+        }
+        val updated = current.copy(
+            dispatchedCents = next.takeIf { it > 0 },
+            pendingDispatchCents = if (settlement == FinanceSettlement.DISPATCHED) 0 else amount - next,
+            settlement = settlement,
+            timeline = current.timeline + FinanceTimelineEvent("Undispatched", "₹${amountCents / 100}"),
+        )
+        procurements[index] = updated
+        updated
     }
 
     override suspend fun fetchProcurement(id: UUID) = lock.withLock {
@@ -486,6 +609,38 @@ class MockFinanceService @Inject constructor() : FinanceService {
         )
     }
 
+    override suspend fun listBillVersions(lineageId: UUID): List<FinanceBill> = lock.withLock {
+        procurements.flatMap { it.bills }
+            .filter { (it.lineageId ?: it.id) == lineageId }
+            .sortedByDescending { it.version }
+    }
+
+    override suspend fun replaceBillFile(draft: BillFileReplaceDraft): FinanceBill = lock.withLock {
+        val pIndex = procurements.indexOfFirst { p ->
+            p.bills.any { (it.lineageId ?: it.id) == draft.lineageId }
+        }.also { check(it >= 0) }
+        val current = procurements[pIndex]
+        val head = current.bills.first { (it.lineageId ?: it.id) == draft.lineageId }
+        val next = head.copy(
+            id = UUID.randomUUID(),
+            lineageId = draft.lineageId,
+            version = head.version + 1,
+            billNumber = draft.fileName,
+            fileName = draft.fileName,
+            mimeType = draft.mimeType,
+            status = BillStatus.DRAFT,
+            issuedAt = System.currentTimeMillis(),
+            dueAt = System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000,
+        )
+        procurements[pIndex] = current.copy(
+            bills = current.bills.map { if (it.id == head.id) next else it } +
+                if (current.bills.any { it.id == head.id }) emptyList() else listOf(next),
+            linkedBillIds = current.linkedBillIds.map { if (it == head.id) next.id else it },
+            timeline = current.timeline + FinanceTimelineEvent("Bill file replaced", draft.fileName),
+        )
+        next
+    }
+
     override suspend fun createBill(draft: BillDraft) = lock.withLock {
         val pid = draft.procurementId ?: return@withLock
         uploadBill(
@@ -516,7 +671,6 @@ class MockFinanceService @Inject constructor() : FinanceService {
 
     override suspend fun cancelBill(id: UUID) {
         updateBillStatusLocked(id, BillStatus.CANCELLED)
-        Unit
     }
 
     override suspend fun updateProcurementStatus(id: UUID, status: FinanceWorkflowStatus) = when (status) {

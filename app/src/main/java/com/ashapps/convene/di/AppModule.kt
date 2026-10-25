@@ -13,6 +13,7 @@ import com.ashapps.convene.data.service.HttpStaffAllotmentService
 import com.ashapps.convene.data.service.HttpStaffService
 import com.ashapps.convene.data.service.HttpStatusUpdateService
 import com.ashapps.convene.data.service.HttpTransportService
+import com.ashapps.convene.data.service.HttpUsersService
 import com.ashapps.convene.data.service.HttpVenueService
 import com.ashapps.convene.data.service.MockAuthService
 import com.ashapps.convene.data.service.MockAccommodationService
@@ -24,6 +25,7 @@ import com.ashapps.convene.data.service.MockStaffAllotmentService
 import com.ashapps.convene.data.service.MockStaffService
 import com.ashapps.convene.data.service.MockStatusUpdateService
 import com.ashapps.convene.data.service.MockTransportService
+import com.ashapps.convene.data.service.MockUsersService
 import com.ashapps.convene.data.service.MockVenueService
 import com.ashapps.convene.data.service.NotifyService
 import com.ashapps.convene.data.service.PosterService
@@ -31,6 +33,7 @@ import com.ashapps.convene.data.service.StaffAllotmentService
 import com.ashapps.convene.data.service.StaffService
 import com.ashapps.convene.data.service.StatusUpdateService
 import com.ashapps.convene.data.service.TransportService
+import com.ashapps.convene.data.service.UsersService
 import com.ashapps.convene.data.service.VenueService
 import dagger.Module
 import dagger.Provides
@@ -125,4 +128,12 @@ object AppModule {
         mock: Provider<MockPosterService>,
         http: Provider<HttpPosterService>,
     ): PosterService = if (useMock) mock.get() else http.get()
+
+    @Provides
+    @Singleton
+    fun provideUsersService(
+        @UseMockApi useMock: Boolean,
+        mock: Provider<MockUsersService>,
+        http: Provider<HttpUsersService>,
+    ): UsersService = if (useMock) mock.get() else http.get()
 }

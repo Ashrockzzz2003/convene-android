@@ -57,6 +57,24 @@ class EventEntriesViewModel @Inject constructor(
         }
     }
 
+    fun registerAttendee(name: String, email: String, organization: String?) = eventId?.let { id ->
+        viewModelScope.launch {
+            try {
+                val attendee = service.createRegistration(id, name, email, organization)
+                service.addRegisteredEntries(id, listOf(attendee.id), gateNote = null, enteredBy = "Gate desk")
+                load(id)
+            } catch (error: ApiException) {
+                _errorMessage.value = error.failure.userMessage
+            } catch (error: IllegalArgumentException) {
+                _errorMessage.value = error.message
+            } catch (error: IllegalStateException) {
+                _errorMessage.value = error.message
+            } catch (_: Exception) {
+                _errorMessage.value = "Couldn’t add attendee."
+            }
+        }
+    }
+
     fun addRegistered(attendeeIds: List<UUID>, gateNote: String? = null) = eventId?.let { id ->
         viewModelScope.launch {
             try {

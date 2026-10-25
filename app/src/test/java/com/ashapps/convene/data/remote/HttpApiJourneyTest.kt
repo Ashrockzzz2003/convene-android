@@ -882,6 +882,26 @@ class HttpApiJourneyTest {
         val entryReq = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertTrue(entryReq.path!!.contains("/entry"))
         assertTrue(entryReq.body.readUtf8().contains("AD_HOC"))
+
+        val newRegId = "0198c2d1-0000-7000-8000-000000000406"
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$newRegId","event_id":"$eventId","name":"Arun",
+                "email":"arun@example.com","organization":"Amrita"},"error":null}""",
+            ),
+        )
+        val added = service.createRegistration(
+            java.util.UUID.fromString(eventId),
+            name = "Arun",
+            email = "arun@example.com",
+            organization = "Amrita",
+        )
+        assertEquals("Arun", added.name)
+        assertEquals("arun@example.com", added.email)
+        val registerReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", registerReq.method)
+        assertTrue(registerReq.path!!.contains("/registration"))
+        assertTrue(registerReq.body.readUtf8().contains("arun@example.com"))
     }
 
     @Test
@@ -1169,6 +1189,38 @@ class HttpApiJourneyTest {
     }
 
     @Test
+    fun poster_idCardSendsAudienceType() = runTest {
+        val posterApi = retrofit.create(PosterApi::class.java)
+        val service = com.ashapps.convene.data.service.HttpPosterService(
+            posterApi,
+            api,
+            ObjectStoreUploader(OkHttpClient()),
+        )
+        val lineage = "d1000003-0000-4000-8000-000000000003"
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$lineage","version":1,"title":"Delegate badge",
+                "poster_type":"ID_CARD","audience_type":"STUDENT","status":"DRAFT"},"error":null}""",
+            ),
+        )
+        val created = service.createPoster(
+            com.ashapps.convene.data.model.PosterDraft(
+                title = "Delegate badge",
+                details = "ID",
+                posterType = com.ashapps.convene.data.model.PosterType.ID_CARD,
+                audienceType = "STUDENT",
+            ),
+            "PR desk",
+        )
+        assertEquals(com.ashapps.convene.data.model.PosterType.ID_CARD, created.posterType)
+        assertEquals("STUDENT", created.audienceType)
+        val req = server.takeRequest(2, TimeUnit.SECONDS)!!
+        val body = req.body.readUtf8()
+        assertTrue(body.contains("ID_CARD"))
+        assertTrue(body.contains("STUDENT"))
+    }
+
+    @Test
     fun procurement_createSubmitApprove_andBillUpload() = runTest {
         val procurementApi = retrofit.create(ProcurementApi::class.java)
         val objectStore = ObjectStoreUploader(OkHttpClient())
@@ -1307,6 +1359,160 @@ class HttpApiJourneyTest {
         } catch (e: ApiException) {
             assertTrue(e.failure is ApiFailure.Forbidden)
         }
+    }
+
+    @Test
+    fun procurement_summaryAndDispatch() = runTest {
+        val procurementApi = retrofit.create(ProcurementApi::class.java)
+        val objectStore = ObjectStoreUploader(OkHttpClient())
+        val service = com.ashapps.convene.data.service.HttpFinanceService(procurementApi, api, objectStore)
+        val id = "f1000001-0000-4000-8000-000000000001"
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"income_rupees":2500000,"available_rupees":2400000,
+                "pending_dispatch_rupees":84200,"dispatched_rupees":0},"error":null}""",
+            ),
+        )
+        val summary = service.fetchSummary()
+        assertEquals(2_500_000L, summary.incomeRupees)
+        assertEquals(84_200L, summary.pendingDispatchRupees)
+        assertTrue(server.takeRequest(2, TimeUnit.SECONDS)!!.path!!.contains("/procurement/summary"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$id","title":"Volunteer catering","status":"APPROVED",
+                "amount_cents":8420000,"settlement":"dispatched","dispatched_cents":8420000,
+                "pending_dispatch_cents":0},"error":null}""",
+            ),
+        )
+        val dispatched = service.dispatch(java.util.UUID.fromString(id), 8_420_000)
+        assertEquals(com.ashapps.convene.data.model.FinanceSettlement.DISPATCHED, dispatched.settlement)
+        val dispatchReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", dispatchReq.method)
+        assertTrue(dispatchReq.path!!.contains("/dispatch"))
+        assertTrue(dispatchReq.body.readUtf8().contains("amount_cents"))
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setBody(
+                    """{"data":null,"error":{"type":"ERR_KIND_FORBIDDEN",
+                    "code":"ERR_CODE_DEF_INTERNAL",
+                    "description":{"message":"Not allowed"}}}""",
+                ),
+        )
+        try {
+            service.undispatch(java.util.UUID.fromString(id), 8_420_000)
+            error("expected ApiException")
+        } catch (e: ApiException) {
+            assertTrue(e.failure is ApiFailure.Forbidden)
+        }
+    }
+
+    @Test
+    fun users_registrationsSyncAndForbidden() = runTest {
+        val usersApi = retrofit.create(UsersApi::class.java)
+        val service = com.ashapps.convene.data.service.HttpUsersService(usersApi, api)
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"registrations":[{"email":"ada@example.com","name":"Ada Lovelace",
+                "category":"Paper Authors (ACM)","status":"done",
+                "registration_transaction_ids":["COMPUTE26-REG-DEMO"]}]},"error":null}""",
+            ),
+        )
+        val listed = service.listRegistrations(query = "Ada", status = com.ashapps.convene.data.model.RegistrationStatus.DONE)
+        assertEquals(1, listed.size)
+        assertEquals("Ada Lovelace", listed.single().name)
+        assertEquals(
+            com.ashapps.convene.data.model.ConferenceRole.PAPER_AUTHOR,
+            listed.single().resolvedRole,
+        )
+        val listReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(listReq.path!!.contains("/users/registrations"))
+        assertTrue(listReq.path!!.contains("q=Ada"))
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"pending":1,"done":1,"total":2,"registrations":[
+                {"email":"ada@example.com","name":"Ada Lovelace","status":"done"}
+                ],"revenue":{"currency":"INR","earned":{"payments":2,"amount":10000,"gst":1800,"amount_with_gst":11800},
+                "by_purpose":[],"registration_by_category":[],"receipts":[],
+                "failed":{"payments":0,"amount":0,"gst":0,"amount_with_gst":0}}},"error":null}""",
+            ),
+        )
+        val synced = service.sync()
+        assertEquals(2, synced.total)
+        assertEquals(11_800L, synced.revenue?.earned?.amountWithGst)
+        assertEquals("POST", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setBody(
+                    """{"data":null,"error":{"type":"ERR_KIND_FORBIDDEN",
+                    "code":"ERR_CODE_DEF_INTERNAL",
+                    "description":{"message":"Not allowed"}}}""",
+                ),
+        )
+        try {
+            service.revenue()
+            error("expected ApiException")
+        } catch (e: ApiException) {
+            assertTrue(e.failure is ApiFailure.Forbidden)
+        }
+    }
+
+    @Test
+    fun procurement_billVersionsAndReplaceFile() = runTest {
+        val procurementApi = retrofit.create(ProcurementApi::class.java)
+        val objectStore = ObjectStoreUploader(OkHttpClient())
+        val service = com.ashapps.convene.data.service.HttpFinanceService(procurementApi, api, objectStore)
+        val lineage = "f1000002-0000-4000-8000-000000000002"
+        val nextId = "f1000002-0000-4000-8000-000000000003"
+        val putUrl = server.url("/object-store/quote-v2.png").toString()
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":[
+                {"id":"$lineage","lineage_id":"$lineage","version":1,"file_name":"quote.png","status":"DRAFT"},
+                {"id":"$nextId","lineage_id":"$lineage","version":2,"file_name":"quote-v2.png","status":"DRAFT"}
+                ],"error":null}""",
+            ),
+        )
+        val versions = service.listBillVersions(java.util.UUID.fromString(lineage))
+        assertEquals(2, versions.size)
+        assertEquals(2, versions.maxOf { it.version })
+        assertEquals("GET", server.takeRequest(2, TimeUnit.SECONDS)!!.method)
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"bill_id":"$nextId","storage_key":"procurement/bills/$nextId.png",
+                "url":"$putUrl","method":"PUT",
+                "headers":{"Content-Type":["image/png"]}},"error":null}""",
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody(""))
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"id":"$nextId","lineage_id":"$lineage","version":2,
+                "file_name":"quote-v2.png","file_type":"image/png","status":"DRAFT"},"error":null}""",
+            ),
+        )
+        val replaced = service.replaceBillFile(
+            com.ashapps.convene.data.model.BillFileReplaceDraft(
+                lineageId = java.util.UUID.fromString(lineage),
+                bytes = byteArrayOf(9, 8, 7),
+                fileName = "quote-v2.png",
+                mimeType = "image/png",
+            ),
+        )
+        assertEquals(2, replaced.version)
+        assertEquals("quote-v2.png", replaced.fileName)
+        val presign = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(presign.path!!.contains("/file/presign"))
+        server.takeRequest(2, TimeUnit.SECONDS)
+        val confirm = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertTrue(confirm.path!!.contains("/file/confirm"))
     }
 }
 

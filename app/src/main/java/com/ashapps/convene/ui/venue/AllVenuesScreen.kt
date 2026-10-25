@@ -4,8 +4,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,11 +59,21 @@ fun AllVenuesScreen(
             }
         },
     ) {
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 168.dp),
             contentPadding = PaddingValues(ConveneSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
         ) {
-            items(venues) { VenueCard(it, Modifier.fillMaxWidth().clickable { onVenue(it.id) }) }
+            items(venues, key = { it.id }) { venue ->
+                VenueCard(
+                    venue,
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 176.dp)
+                        .clickable { onVenue(venue.id) },
+                )
+            }
         }
     }
     if (showCreate) {

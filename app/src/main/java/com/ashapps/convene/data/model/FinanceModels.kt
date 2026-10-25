@@ -13,12 +13,22 @@ import java.util.UUID
 /** API statuses: DRAFT → IN_REVIEW → APPROVED | REJECTED | CANCELLED */
 enum class FinanceWorkflowStatus { DRAFT, IN_REVIEW, APPROVED, REJECTED, CANCELLED }
 
+enum class FinanceSettlement { NONE, PENDING_DISPATCH, PARTIALLY_DISPATCHED, DISPATCHED }
+
+data class ProcurementSummary(
+    val incomeRupees: Long = 0,
+    val availableRupees: Long = 0,
+    val pendingDispatchRupees: Long = 0,
+    val dispatchedRupees: Long = 0,
+)
+
 /** Bill statuses mirror procurement workflow (multipart upload starts as DRAFT). */
 enum class BillStatus { DRAFT, IN_REVIEW, APPROVED, REJECTED, CANCELLED }
 
 data class FinanceComment(
     val id: UUID = UUID.randomUUID(),
     val authorName: String,
+    val authorEmail: String? = null,
     val body: String,
     val version: Int = 1,
     val createdAt: Long = System.currentTimeMillis(),
@@ -28,6 +38,8 @@ data class FinanceComment(
 data class FinanceTimelineEvent(
     val title: String,
     val detail: String? = null,
+    val actorName: String? = null,
+    val actorEmail: String? = null,
     val id: UUID = UUID.randomUUID(),
     val occurredAt: Long = System.currentTimeMillis(),
 )
@@ -56,6 +68,9 @@ data class FinanceProcurement(
     val bills: List<FinanceBill> = emptyList(),
     val reviewers: List<ApprovalReviewer> = emptyList(),
     val reviewSummary: ApprovalReviewSummary? = null,
+    val settlement: FinanceSettlement = FinanceSettlement.NONE,
+    val dispatchedCents: Long? = null,
+    val pendingDispatchCents: Long? = null,
 ) {
     val isTerminal: Boolean
         get() = status == FinanceWorkflowStatus.APPROVED ||
@@ -65,6 +80,8 @@ data class FinanceProcurement(
 
 data class FinanceBill(
     val id: UUID = UUID.randomUUID(),
+    val lineageId: UUID? = null,
+    val version: Int = 1,
     val procurementId: UUID? = null,
     val billNumber: String = "",
     val fileName: String = "",
@@ -121,6 +138,13 @@ data class BillUploadDraft(
     val fileName: String,
     val mimeType: String?,
     val amountCents: Long? = null,
+)
+
+data class BillFileReplaceDraft(
+    val lineageId: UUID,
+    val bytes: ByteArray,
+    val fileName: String,
+    val mimeType: String?,
 )
 
 /** Legacy mock editor payload — kept for mock update path. */

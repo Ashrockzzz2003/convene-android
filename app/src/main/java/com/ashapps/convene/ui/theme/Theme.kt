@@ -3,6 +3,7 @@ package com.ashapps.convene.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -11,6 +12,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
@@ -85,6 +87,10 @@ fun ConveneTheme(
         motionScheme = MotionScheme.expressive(),
         shapes = ConveneShapes,
         typography = ConveneTypography,
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(
+            LocalTextStyle provides ConveneTypography.bodyLarge,
+            content = content,
+        )
+    }
 }

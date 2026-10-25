@@ -9,6 +9,7 @@ import com.ashapps.convene.access.AccessRules.staffWritableVerticals
 import com.ashapps.convene.api.ApiException
 import com.ashapps.convene.data.model.StaffMember
 import com.ashapps.convene.data.model.Vertical
+import com.ashapps.convene.data.remote.OrgCatalog
 import com.ashapps.convene.data.service.StaffService
 import com.ashapps.convene.di.ConveneSession
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,9 +56,15 @@ class StaffViewModel @Inject constructor(
         _state.update { it.copy(loading = true, errorMessage = null) }
         val caps = sessionCaps()
         try {
+            val parsed = parseDirectoryQuery(_state.value.query)
+            val listed = service.listMembers(
+                query = parsed.text.ifBlank { null },
+                category = parsed.type,
+                orgId = parsed.org?.let { OrgCatalog.orgIdFor(it) },
+            ).filter { parsed.role == null || it.conferenceRole == parsed.role }
             _state.update {
                 it.copy(
-                    members = service.listMembers(it.query),
+                    members = listed,
                     canWrite = caps.canWrite,
                     canCreateGeneralAdmin = caps.canCreateGeneralAdmin,
                     canAssignOrgAdmin = caps.canAssignOrgAdmin,

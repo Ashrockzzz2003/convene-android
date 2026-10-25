@@ -60,7 +60,7 @@ class AuthFlowTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onAllNodes(hasText("Main Auditorium"), useUnmergedTree = true)[0].assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Staff directory").performClick()
+        composeRule.onNodeWithContentDescription("People").performClick()
         composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodes(hasText("Meera S."), useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()

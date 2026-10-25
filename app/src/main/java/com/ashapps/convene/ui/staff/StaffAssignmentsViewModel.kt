@@ -12,6 +12,8 @@ import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
 import com.ashapps.convene.data.model.StatusTarget
 import com.ashapps.convene.data.model.StatusTargetType
+import com.ashapps.convene.data.remote.OrgCatalog
+import com.ashapps.convene.data.remote.toApiTargetType
 import com.ashapps.convene.data.remote.toStaffAssignment
 import com.ashapps.convene.data.service.StaffAllotmentService
 import com.ashapps.convene.data.service.StaffService
@@ -56,10 +58,7 @@ class StaffAssignmentsViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(loading = true, errorMessage = null) }
             try {
-                when (t.type) {
-                    StatusTargetType.VENUE -> loadVenue(t.id)
-                    else -> loadLegacy(t)
-                }
+                if (t.type.supportsHttpAllotments()) loadHttp(t) else loadLegacy(t)
             } catch (error: ApiException) {
                 _state.update {
                     it.copy(loading = false, errorMessage = error.failure.userMessage)
@@ -75,40 +74,39 @@ class StaffAssignmentsViewModel @Inject constructor(
     fun save(assignment: StaffAssignment) = viewModelScope.launch {
         val t = target ?: return@launch
         _state.update { it.copy(errorMessage = null) }
-        try {
-            when (t.type) {
-                StatusTargetType.VENUE -> {
-                    val orgId = _state.value.orgId
-                        ?: venues.fetchVenueDetail(t.id).venue.orgId
-                        ?: error("Missing org for venue")
-                    val title = assignment.role.trim()
-                    require(title.isNotEmpty()) { "Title is required" }
-                    val known = allotmentById[assignment.id]
-                    if (known != null) {
-                        allotments.update(
-                            known.id,
-                            StaffAllotmentPatch(
-                                userId = assignment.staffId.toString(),
-                                title = title,
-                                description = assignment.notes?.trim()?.ifBlank { null },
-                                status = assignment.status,
-                            ),
-                        )
-                    } else {
-                        allotments.create(
-                            StaffAllotmentCreate(
-                                orgId = orgId,
-                                targetType = "venue",
-                                targetId = t.id,
-                                userId = assignment.staffId.toString(),
-                                title = title,
-                                description = assignment.notes?.trim()?.ifBlank { null },
-                                status = assignment.status,
-                            ),
-                        )
-                    }
+            try {
+            if (t.type.supportsHttpAllotments()) {
+                val orgId = _state.value.orgId
+                    ?: t.type.resolveOrgId(t.id)
+                    ?: error("Missing org for this target")
+                val title = assignment.role.trim()
+                require(title.isNotEmpty()) { "Title is required" }
+                val known = allotmentById[assignment.id]
+                if (known != null) {
+                    allotments.update(
+                        known.id,
+                        StaffAllotmentPatch(
+                            userId = assignment.staffId.toString(),
+                            title = title,
+                            description = assignment.notes?.trim()?.ifBlank { null },
+                            status = assignment.status,
+                        ),
+                    )
+                } else {
+                    allotments.create(
+                        StaffAllotmentCreate(
+                            orgId = orgId,
+                            targetType = t.type.toApiTargetType(),
+                            targetId = t.id,
+                            userId = assignment.staffId.toString(),
+                            title = title,
+                            description = assignment.notes?.trim()?.ifBlank { null },
+                            status = assignment.status,
+                        ),
+                    )
                 }
-                else -> staff.saveAssignment(assignment)
+            } else {
+                staff.saveAssignment(assignment)
             }
             refresh()
         } catch (error: ApiException) {
@@ -121,11 +119,8 @@ class StaffAssignmentsViewModel @Inject constructor(
     fun delete(id: UUID) = viewModelScope.launch {
         val t = target ?: return@launch
         _state.update { it.copy(errorMessage = null) }
-        try {
-            when (t.type) {
-                StatusTargetType.VENUE -> allotments.delete(id)
-                else -> staff.deleteAssignment(id)
-            }
+            try {
+            if (t.type.supportsHttpAllotments()) allotments.delete(id) else staff.deleteAssignment(id)
             refresh()
         } catch (error: ApiException) {
             _state.update { it.copy(errorMessage = error.failure.userMessage) }
@@ -134,10 +129,9 @@ class StaffAssignmentsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadVenue(venueId: UUID) {
-        val venue = venues.fetchVenueDetail(venueId).venue
-        val orgId = venue.orgId
-        val rows = allotments.listForVenue(venueId)
+    private suspend fun loadHttp(target: StatusTarget) {
+        val orgId = target.type.resolveOrgId(target.id)
+        val rows = allotments.listForTarget(target.type.toApiTargetType(), target.id)
         allotmentById = rows.associateBy { it.id }
         val members = buildMembers(orgId, rows)
         val user = session.currentUser.value
@@ -151,6 +145,28 @@ class StaffAssignmentsViewModel @Inject constructor(
                 errorMessage = null,
             )
         }
+    }
+
+    private suspend fun StatusTargetType.resolveOrgId(targetId: UUID): String? = when (this) {
+        StatusTargetType.VENUE -> venues.fetchVenueDetail(targetId).venue.orgId
+        StatusTargetType.EVENT -> OrgCatalog.bySlug[com.ashapps.convene.access.AccessRules.OrgSlug.Hall]
+        StatusTargetType.POSTER -> OrgCatalog.bySlug[com.ashapps.convene.access.AccessRules.OrgSlug.Pr]
+        StatusTargetType.TRANSPORT -> OrgCatalog.bySlug[com.ashapps.convene.access.AccessRules.OrgSlug.Transport]
+        StatusTargetType.ACCOMMODATION_POOL,
+        StatusTargetType.ACCOMMODATION_ROOM,
+        -> OrgCatalog.bySlug[com.ashapps.convene.access.AccessRules.OrgSlug.Accommodation]
+        else -> null
+    }
+
+    private fun StatusTargetType.supportsHttpAllotments(): Boolean = when (this) {
+        StatusTargetType.VENUE,
+        StatusTargetType.EVENT,
+        StatusTargetType.POSTER,
+        StatusTargetType.TRANSPORT,
+        StatusTargetType.ACCOMMODATION_POOL,
+        StatusTargetType.ACCOMMODATION_ROOM,
+        -> true
+        else -> false
     }
 
     private suspend fun loadLegacy(target: StatusTarget) {

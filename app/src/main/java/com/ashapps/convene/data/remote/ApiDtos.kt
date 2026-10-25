@@ -179,6 +179,8 @@ data class ApiStatusUpdateDto(
     val severity: String? = null,
     val source: String? = null,
     @SerialName("author_user_id") val authorUserId: String? = null,
+    @SerialName("author_name") val authorName: String? = null,
+    @SerialName("author_email") val authorEmail: String? = null,
     val meta: kotlinx.serialization.json.JsonElement? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
@@ -223,6 +225,8 @@ data class ApiTransportDto(
     @SerialName("requester_user_id") val requesterUserId: String? = null,
     @SerialName("guest_name") val guestName: String,
     @SerialName("guest_email") val guestEmail: String? = null,
+    val type: String? = null,
+    @SerialName("conference_role") val conferenceRole: String? = null,
     val notes: String? = null,
     val pickup: ApiTransportLegDto? = null,
     val drop: ApiTransportLegDto? = null,
@@ -362,6 +366,8 @@ data class ApiAccommodationRoomDto(
     @SerialName("room_type") val roomType: String? = null,
     val capacity: Int = 1,
     val notes: String? = null,
+    val gender: String? = null,
+    val ac: Boolean? = null,
     @SerialName("available_beds") val availableBeds: Int? = null,
     val allotments: List<ApiBedAllotmentDto> = emptyList(),
     @SerialName("staff_allotments") val staffAllotments: List<ApiTransportStaffDto> = emptyList(),
@@ -376,6 +382,7 @@ data class ApiBedAllotmentDto(
     @SerialName("user_id") val userId: String? = null,
     @SerialName("guest_name") val guestName: String,
     @SerialName("guest_email") val guestEmail: String,
+    @SerialName("guest_phone") val guestPhone: String? = null,
     val notes: String? = null,
     @SerialName("check_in_at") val checkInAt: String? = null,
     @SerialName("check_out_at") val checkOutAt: String? = null,
@@ -400,12 +407,20 @@ data class CreateAccommodationPoolRequest(
 )
 
 @Serializable
+data class PatchAccommodationPoolRequest(
+    val name: String? = null,
+    val location: String? = null,
+)
+
+@Serializable
 data class CreateAccommodationRoomRequest(
     val number: String,
     val floor: String,
     @SerialName("room_type") val roomType: String,
     val capacity: Int,
     val notes: String? = null,
+    val gender: String? = null,
+    val ac: Boolean? = null,
 )
 
 @Serializable
@@ -415,6 +430,13 @@ data class PatchAccommodationRoomRequest(
     @SerialName("room_type") val roomType: String? = null,
     val capacity: Int? = null,
     val notes: String? = null,
+    val gender: String? = null,
+    val ac: Boolean? = null,
+)
+
+@Serializable
+data class MoveAccommodationRoomRequest(
+    @SerialName("pool_id") val poolId: String,
 )
 
 @Serializable
@@ -596,8 +618,14 @@ data class ApiStaffUserDto(
     val name: String,
     val email: String,
     val phone: String? = null,
+    val type: String? = null,
+    val category: String? = null,
+    @SerialName("conference_role") val conferenceRole: String? = null,
+    val affiliation: String? = null,
     val state: String? = null,
     @SerialName("is_general_admin") val isGeneralAdmin: Boolean = false,
+    @SerialName("is_platform_administrator") val isPlatformAdministrator: Boolean = false,
+    @SerialName("demo_password") val demoPassword: Boolean = false,
     val orgs: List<ApiStaffOrgDto> = emptyList(),
     @SerialName("provisional_password") val provisionalPassword: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
@@ -616,15 +644,22 @@ data class CreateStaffUserRequest(
     val name: String,
     val email: String,
     val phone: String? = null,
+    val type: String? = null,
+    @SerialName("conference_role") val conferenceRole: String? = null,
+    val affiliation: String? = null,
     @SerialName("org_ids") val orgIds: List<String>? = null,
     @SerialName("org_role") val orgRole: String? = null,
     @SerialName("is_general_admin") val isGeneralAdmin: Boolean = false,
+    @SerialName("demo_password") val demoPassword: Boolean = false,
 )
 
 @Serializable
 data class PatchStaffUserRequest(
     val name: String? = null,
     val phone: String? = null,
+    val type: String? = null,
+    @SerialName("conference_role") val conferenceRole: String? = null,
+    val affiliation: String? = null,
     @SerialName("add_org_ids") val addOrgIds: List<String>? = null,
     @SerialName("remove_org_ids") val removeOrgIds: List<String>? = null,
 )
@@ -649,6 +684,7 @@ data class ApiPosterDto(
     val title: String = "",
     val details: String? = null,
     @SerialName("poster_type") val posterType: String? = null,
+    @SerialName("audience_type") val audienceType: String? = null,
     val status: String? = null,
     @SerialName("venue_name") val venueName: String? = null,
     @SerialName("event_name") val eventName: String? = null,
@@ -695,6 +731,7 @@ data class ApiPosterCommentDto(
     val id: String,
     @SerialName("author_user_id") val authorUserId: String? = null,
     @SerialName("author_name") val authorName: String? = null,
+    @SerialName("author_email") val authorEmail: String? = null,
     val body: String = "",
     @SerialName("created_at") val createdAt: String? = null,
 )
@@ -707,6 +744,8 @@ data class ApiPosterTimelineDto(
     val message: String = "",
     val detail: String? = null,
     @SerialName("actor_user_id") val actorUserId: String? = null,
+    @SerialName("actor_name") val actorName: String? = null,
+    @SerialName("actor_email") val actorEmail: String? = null,
     @SerialName("occurred_at") val occurredAt: String? = null,
 )
 
@@ -714,6 +753,7 @@ data class ApiPosterTimelineDto(
 data class ApiApprovalReviewerDto(
     @SerialName("user_id") val userId: String? = null,
     val name: String? = null,
+    val email: String? = null,
     val kind: String? = null,
     val status: String? = null,
     val reason: String? = null,
@@ -738,6 +778,7 @@ data class CreatePosterRequest(
     val title: String,
     val details: String? = null,
     @SerialName("poster_type") val posterType: String,
+    @SerialName("audience_type") val audienceType: String? = null,
     @SerialName("venue_id") val venueId: String? = null,
     @SerialName("event_id") val eventId: String? = null,
     @SerialName("assigned_designer") val assignedDesigner: String? = null,
@@ -749,6 +790,7 @@ data class PatchPosterRequest(
     val title: String? = null,
     val details: String? = null,
     @SerialName("poster_type") val posterType: String? = null,
+    @SerialName("audience_type") val audienceType: String? = null,
     @SerialName("assigned_designer") val assignedDesigner: String? = null,
     @SerialName("due_at") val dueAt: String? = null,
 )
@@ -796,6 +838,9 @@ data class ApiProcurementDto(
     @SerialName("rejection_reason") val rejectionReason: String? = null,
     val reviewers: List<ApiApprovalReviewerDto> = emptyList(),
     @SerialName("review_summary") val reviewSummary: ApiApprovalReviewSummaryDto? = null,
+    val settlement: String? = null,
+    @SerialName("dispatched_cents") val dispatchedCents: Long? = null,
+    @SerialName("pending_dispatch_cents") val pendingDispatchCents: Long? = null,
     val timeline: List<ApiProcurementTimelineDto> = emptyList(),
     val comments: List<ApiProcurementCommentDto> = emptyList(),
     val bills: List<ApiProcurementBillDto> = emptyList(),
@@ -806,6 +851,9 @@ data class ApiProcurementDto(
 @Serializable
 data class ApiProcurementBillDto(
     val id: String,
+    @SerialName("lineage_id") val lineageId: String? = null,
+    val version: Int = 1,
+    @SerialName("version_row_id") val versionRowId: String? = null,
     @SerialName("procurement_id") val procurementId: String? = null,
     @SerialName("org_id") val orgId: String? = null,
     @SerialName("vertical_org_id") val verticalOrgId: String? = null,
@@ -829,6 +877,7 @@ data class ApiProcurementCommentDto(
     val id: String,
     @SerialName("author_user_id") val authorUserId: String? = null,
     @SerialName("author_name") val authorName: String? = null,
+    @SerialName("author_email") val authorEmail: String? = null,
     val body: String = "",
     @SerialName("created_at") val createdAt: String? = null,
 )
@@ -840,6 +889,8 @@ data class ApiProcurementTimelineDto(
     val message: String = "",
     val detail: String? = null,
     @SerialName("actor_user_id") val actorUserId: String? = null,
+    @SerialName("actor_name") val actorName: String? = null,
+    @SerialName("actor_email") val actorEmail: String? = null,
     @SerialName("occurred_at") val occurredAt: String? = null,
 )
 
@@ -851,6 +902,19 @@ data class CreateProcurementRequest(
     @SerialName("amount_cents") val amountCents: Long? = null,
     @SerialName("venue_id") val venueId: String? = null,
     @SerialName("event_id") val eventId: String? = null,
+)
+
+@Serializable
+data class ApiProcurementSummaryDto(
+    @SerialName("income_rupees") val incomeRupees: Long = 0,
+    @SerialName("available_rupees") val availableRupees: Long = 0,
+    @SerialName("pending_dispatch_rupees") val pendingDispatchRupees: Long = 0,
+    @SerialName("dispatched_rupees") val dispatchedRupees: Long = 0,
+)
+
+@Serializable
+data class DispatchAmountRequest(
+    @SerialName("amount_cents") val amountCents: Long,
 )
 
 @Serializable
@@ -929,5 +993,91 @@ data class ConfirmAttachmentRequest(
     val kind: String? = null,
     @SerialName("content_type") val contentType: String? = null,
     val dimensions: String? = null,
+)
+
+@Serializable
+data class RegistrationListData(
+    val registrations: List<ApiRegistrationDto> = emptyList(),
+)
+
+@Serializable
+data class ApiRegistrationStayDto(
+    @SerialName("allotment_id") val allotmentId: String,
+    @SerialName("room_id") val roomId: String,
+    val status: String = "CONFIRMED",
+    val source: String = "PARTNER",
+    @SerialName("check_in_at") val checkInAt: String? = null,
+    @SerialName("check_out_at") val checkOutAt: String? = null,
+)
+
+@Serializable
+data class ApiRegistrationDto(
+    val email: String,
+    val name: String,
+    val phone: String? = null,
+    val category: String = "",
+    @SerialName("conference_role") val conferenceRole: String? = null,
+    val status: String = "pending",
+    @SerialName("registration_transaction_ids") val registrationTransactionIds: List<String> = emptyList(),
+    val stay: ApiRegistrationStayDto? = null,
+)
+
+@Serializable
+data class ApiRevenueMoneyDto(
+    val payments: Int = 0,
+    val amount: Long = 0,
+    val gst: Long = 0,
+    @SerialName("amount_with_gst") val amountWithGst: Long = 0,
+)
+
+@Serializable
+data class ApiPurposeRevenueDto(
+    val purpose: String = "",
+    val payments: Int = 0,
+    val amount: Long = 0,
+    val gst: Long = 0,
+    @SerialName("amount_with_gst") val amountWithGst: Long = 0,
+)
+
+@Serializable
+data class ApiCategoryRevenueDto(
+    val category: String = "",
+    val payments: Int = 0,
+    val amount: Long = 0,
+    val gst: Long = 0,
+    @SerialName("amount_with_gst") val amountWithGst: Long = 0,
+)
+
+@Serializable
+data class ApiRevenueReceiptDto(
+    val purpose: String = "",
+    val category: String = "",
+    val name: String = "",
+    val email: String = "",
+    val phone: String? = null,
+    @SerialName("transaction_id") val transactionId: String = "",
+    val amount: Long = 0,
+    val gst: Long = 0,
+    @SerialName("amount_with_gst") val amountWithGst: Long = 0,
+    @SerialName("paid_at") val paidAt: String = "",
+)
+
+@Serializable
+data class ApiRevenueDto(
+    val currency: String = "INR",
+    val earned: ApiRevenueMoneyDto = ApiRevenueMoneyDto(),
+    @SerialName("by_purpose") val byPurpose: List<ApiPurposeRevenueDto> = emptyList(),
+    @SerialName("registration_by_category") val registrationByCategory: List<ApiCategoryRevenueDto> = emptyList(),
+    val receipts: List<ApiRevenueReceiptDto> = emptyList(),
+    val failed: ApiRevenueMoneyDto = ApiRevenueMoneyDto(),
+)
+
+@Serializable
+data class ApiSyncReportDto(
+    val pending: Int = 0,
+    val done: Int = 0,
+    val total: Int = 0,
+    val registrations: List<ApiRegistrationDto> = emptyList(),
+    val revenue: ApiRevenueDto? = null,
 )
 

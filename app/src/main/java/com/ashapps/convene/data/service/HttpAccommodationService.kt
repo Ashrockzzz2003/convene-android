@@ -3,15 +3,19 @@ package com.ashapps.convene.data.service
 import com.ashapps.convene.api.ApiHandler
 import com.ashapps.convene.data.model.AccommodationAllotResult
 import com.ashapps.convene.data.model.AccommodationPool
+import com.ashapps.convene.data.model.AccommodationPoolDraft
 import com.ashapps.convene.data.model.AccommodationRoom
 import com.ashapps.convene.data.model.AccommodationRoomDraft
 import com.ashapps.convene.data.model.BedAllotDraft
 import com.ashapps.convene.data.model.SelfAccommodationStatus
 import com.ashapps.convene.data.model.StayRequestDraft
 import com.ashapps.convene.data.remote.AccommodationApi
+import com.ashapps.convene.data.remote.CreateAccommodationPoolRequest
 import com.ashapps.convene.data.remote.CreateAccommodationRoomRequest
+import com.ashapps.convene.data.remote.MoveAccommodationRoomRequest
 import com.ashapps.convene.data.remote.CreateBedAllotmentRequest
 import com.ashapps.convene.data.remote.CreateStayRequestBody
+import com.ashapps.convene.data.remote.PatchAccommodationPoolRequest
 import com.ashapps.convene.data.remote.PatchAccommodationRoomRequest
 import com.ashapps.convene.data.remote.toAccommodationPool
 import com.ashapps.convene.data.remote.toAccommodationRoom
@@ -37,6 +41,51 @@ class HttpAccommodationService @Inject constructor(
 
     override suspend fun fetchMyStatus(): SelfAccommodationStatus = api.runCatching {
         api.unwrap(accommodationApi.me()).toSelfAccommodationStatus()
+    }
+
+    override suspend fun createPool(draft: AccommodationPoolDraft): AccommodationPool = api.runCatching {
+        api.unwrap(
+            accommodationApi.createPool(
+                CreateAccommodationPoolRequest(
+                    name = draft.name.trim(),
+                    location = draft.location.trim(),
+                ),
+            ),
+        ).toAccommodationPool()
+    }
+
+    override suspend fun updatePool(id: UUID, draft: AccommodationPoolDraft): AccommodationPool =
+        api.runCatching {
+            api.unwrap(
+                accommodationApi.updatePool(
+                    id.toString(),
+                    PatchAccommodationPoolRequest(
+                        name = draft.name.trim(),
+                        location = draft.location.trim(),
+                    ),
+                ),
+            ).toAccommodationPool()
+        }
+
+    override suspend fun deletePool(id: UUID) {
+        api.runCatching {
+            api.unwrap(accommodationApi.deletePool(id.toString()))
+            Unit
+        }
+    }
+
+    override suspend fun moveRoom(
+        poolId: UUID,
+        roomId: UUID,
+        destinationPoolId: UUID,
+    ): AccommodationRoom = api.runCatching {
+        api.unwrap(
+            accommodationApi.moveRoom(
+                poolId = poolId.toString(),
+                roomId = roomId.toString(),
+                body = MoveAccommodationRoomRequest(poolId = destinationPoolId.toString()),
+            ),
+        ).toAccommodationRoom()
     }
 
     override suspend fun requestStay(draft: StayRequestDraft) {
@@ -66,6 +115,8 @@ class HttpAccommodationService @Inject constructor(
                     roomType = draft.type.name,
                     capacity = draft.capacity.coerceAtLeast(1),
                     notes = draft.notes.trim().ifBlank { null },
+                    gender = draft.gender?.name,
+                    ac = draft.ac,
                 ),
             ),
         ).toAccommodationRoom()
@@ -86,6 +137,8 @@ class HttpAccommodationService @Inject constructor(
                     roomType = draft.type.name,
                     capacity = draft.capacity.coerceAtLeast(1),
                     notes = draft.notes.trim(),
+                    gender = draft.gender?.name,
+                    ac = draft.ac,
                 ),
             ),
         ).toAccommodationRoom()

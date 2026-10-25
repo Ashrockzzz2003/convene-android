@@ -12,8 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.ashapps.convene.di.ConveneSession
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.ashapps.convene.ui.RootScreen
 import com.ashapps.convene.ui.theme.ConveneTheme
+import com.ashapps.convene.ui.theme.ThemeMode
+import com.ashapps.convene.ui.theme.ThemePreferences
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -24,6 +27,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var session: ConveneSession
 
+    @Inject
+    lateinit var themePreferences: ThemePreferences
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -31,7 +37,14 @@ class MainActivity : ComponentActivity() {
             session.restoreSession()
         }
         setContent {
-            ConveneTheme {
+            val themeMode by themePreferences.mode.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            ConveneTheme(darkTheme = darkTheme) {
                 val restoring by session.restoring.collectAsStateWithLifecycle()
                 val user by session.currentUser.collectAsStateWithLifecycle()
                 var hadSignedIn by remember { mutableStateOf(false) }

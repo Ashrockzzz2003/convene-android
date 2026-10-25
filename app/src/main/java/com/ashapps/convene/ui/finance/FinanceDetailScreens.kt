@@ -40,9 +40,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ashapps.convene.access.AccessRules.OrgSlug
 import com.ashapps.convene.data.model.BillStatus
+import com.ashapps.convene.data.model.deskName
+import com.ashapps.convene.data.model.BillFileReplaceDraft
 import com.ashapps.convene.data.model.BillUploadDraft
 import com.ashapps.convene.data.model.FinanceBill
 import com.ashapps.convene.data.model.FinanceProcurement
+import com.ashapps.convene.data.model.FinanceSettlement
 import com.ashapps.convene.data.model.FinanceWorkflowStatus
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.ProcurementDraft
@@ -74,6 +77,7 @@ import com.ashapps.convene.ui.components.ReviewerChipsRow
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.WorkflowTimeline
 import com.ashapps.convene.ui.components.WorkflowTimelineEvent
+import com.ashapps.convene.ui.components.actorCaption
 import com.ashapps.convene.ui.components.rememberJobRefresh
 import kotlinx.coroutines.Job
 import com.ashapps.convene.ui.theme.ConveneSpacing
@@ -86,6 +90,7 @@ fun ProcurementDetailScreen(
     linkedBills: List<FinanceBill> = emptyList(),
     canWrite: Boolean = false,
     canApprove: Boolean = false,
+    approveGlobally: Boolean = false,
     canBillWrite: Boolean = false,
     staff: List<StaffMember> = emptyList(),
     financeStaff: List<StaffMember> = emptyList(),
@@ -97,6 +102,9 @@ fun ProcurementDetailScreen(
     onNotify: () -> Unit = {},
     onSubmit: (List<StageAssignee>) -> Unit = {},
     onApprove: () -> Unit = {},
+    canDispatch: Boolean = false,
+    onDispatch: (Long) -> Unit = {},
+    onUndispatch: (Long) -> Unit = {},
     onReject: (String) -> Unit = {},
     onCancel: () -> Unit = {},
     onComment: (String) -> Unit = {},
@@ -110,6 +118,8 @@ fun ProcurementDetailScreen(
     var showReject by remember { mutableStateOf(false) }
     var confirmCancel by remember { mutableStateOf(false) }
     var showUpload by remember { mutableStateOf(false) }
+    var showDispatch by remember { mutableStateOf(false) }
+    var showUndispatch by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val railIndex = when (item.status) {
         FinanceWorkflowStatus.APPROVED -> 2
@@ -174,6 +184,30 @@ fun ProcurementDetailScreen(
                 hint = item.reviewSummary?.takeIf { it.needsMandatoryHint() }?.mandatoryHintLabel(),
             )
 
+            val amount = item.amount.paise
+            val marked = item.dispatchedCents ?: 0L
+            val left = (amount - marked).coerceAtLeast(0L)
+            val canMoveMoney = item.status == FinanceWorkflowStatus.APPROVED && amount > 0 && canDispatch
+            if (canMoveMoney) {
+                DetailSectionLabel("Dispatch")
+                Text(
+                    when (item.settlement) {
+                        FinanceSettlement.DISPATCHED -> "Dispatched"
+                        FinanceSettlement.PARTIALLY_DISPATCHED ->
+                            "₹${marked / 100} dispatched · ₹${left / 100} still to go"
+                        else -> "Approved. Mark it dispatched when the money goes out."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (item.settlement != FinanceSettlement.DISPATCHED && left > 0) {
+                    DetailPrimaryAction("Dispatch", onClick = { showDispatch = true })
+                }
+                if (marked > 0) {
+                    DetailSecondaryAction("Undispatch", onClick = { showUndispatch = true })
+                }
+            }
+
             if (!item.isTerminal) {
                 DetailSectionLabel("Actions")
                 if (item.status == FinanceWorkflowStatus.DRAFT) {
@@ -185,7 +219,11 @@ fun ProcurementDetailScreen(
                     if (!canWrite) AclLockedHint()
                 }
                 if (item.status == FinanceWorkflowStatus.IN_REVIEW) {
-                    DetailTonalAction("Approve", onClick = onApprove, enabled = canApprove)
+                    DetailTonalAction(
+                        if (approveGlobally) "Approve globally" else "Approve",
+                        onClick = onApprove,
+                        enabled = canApprove,
+                    )
                     DetailSecondaryAction(
                         "Reject",
                         onClick = { showReject = true },
@@ -208,6 +246,7 @@ fun ProcurementDetailScreen(
             item.comments.forEach { comment ->
                 ReviewCommentCard(
                     author = comment.authorName,
+                    authorEmail = comment.authorEmail,
                     body = comment.body,
                     onRemove = if (canWrite) ({ onRemoveComment(comment.id) }) else null,
                 )
@@ -221,7 +260,9 @@ fun ProcurementDetailScreen(
             }
 
             DetailSectionLabel("Bills")
-            if (!item.isTerminal) {
+            val canAttachBill = item.status != FinanceWorkflowStatus.CANCELLED &&
+                item.status != FinanceWorkflowStatus.REJECTED
+            if (canAttachBill) {
                 DetailTonalAction(
                     if (uploading) "Uploading…" else "Upload bill",
                     onClick = { showUpload = true },
@@ -264,7 +305,12 @@ fun ProcurementDetailScreen(
             DetailSectionLabel("Timeline")
             WorkflowTimeline(
                 events = item.timeline.map {
-                    WorkflowTimelineEvent(it.title, it.detail, formatDayTime(it.occurredAt))
+                    WorkflowTimelineEvent(
+                        title = it.title,
+                        detail = it.detail,
+                        timestamp = formatDayTime(it.occurredAt),
+                        actor = actorCaption(it.actorName, it.actorEmail),
+                    )
                 },
             )
             Spacer(Modifier.height(24.dp))
@@ -310,6 +356,58 @@ fun ProcurementDetailScreen(
             }
         }
     }
+    if (showDispatch) {
+        val defaultRupees = ((item.amount.paise - (item.dispatchedCents ?: 0L)).coerceAtLeast(0L) / 100).toString()
+        ConveneModalBottomSheet(onDismissRequest = { showDispatch = false }) {
+            var rupees by remember { mutableStateOf(defaultRupees) }
+            FormSheetColumn {
+                Text("Dispatch", style = MaterialTheme.typography.headlineSmall)
+                OutlinedTextField(
+                    rupees,
+                    { rupees = it.filter { ch -> ch.isDigit() } },
+                    Modifier.fillMaxWidth(),
+                    label = { Text("Amount (₹)") },
+                )
+                Button(
+                    onClick = {
+                        val cents = rupees.toLongOrNull()?.times(100) ?: return@Button
+                        onDispatch(cents)
+                        showDispatch = false
+                    },
+                    enabled = rupees.toLongOrNull()?.let { it > 0 } == true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Dispatch") }
+                TextButton({ showDispatch = false }, Modifier.fillMaxWidth()) { Text("Cancel") }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+    if (showUndispatch) {
+        val defaultRupees = ((item.dispatchedCents ?: 0L) / 100).toString()
+        ConveneModalBottomSheet(onDismissRequest = { showUndispatch = false }) {
+            var rupees by remember { mutableStateOf(defaultRupees) }
+            FormSheetColumn {
+                Text("Undispatch", style = MaterialTheme.typography.headlineSmall)
+                OutlinedTextField(
+                    rupees,
+                    { rupees = it.filter { ch -> ch.isDigit() } },
+                    Modifier.fillMaxWidth(),
+                    label = { Text("Amount (₹)") },
+                )
+                Button(
+                    onClick = {
+                        val cents = rupees.toLongOrNull()?.times(100) ?: return@Button
+                        onUndispatch(cents)
+                        showUndispatch = false
+                    },
+                    enabled = rupees.toLongOrNull()?.let { it > 0 } == true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Undispatch") }
+                TextButton({ showUndispatch = false }, Modifier.fillMaxWidth()) { Text("Cancel") }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
     if (showUpload) {
         ConveneModalBottomSheet(onDismissRequest = { showUpload = false }) {
             UploadBillSheet(
@@ -328,7 +426,9 @@ fun ProcurementDetailScreen(
 fun BillDetailScreen(
     item: FinanceBill,
     procurementTitle: String? = null,
+    versions: List<FinanceBill> = emptyList(),
     canApprove: Boolean = false,
+    approveGlobally: Boolean = false,
     canBillWrite: Boolean = false,
     financeStaff: List<StaffMember> = emptyList(),
     verticalStaff: List<StaffMember> = emptyList(),
@@ -341,11 +441,14 @@ fun BillDetailScreen(
     onReject: (String) -> Unit = {},
     onDelete: () -> Unit = {},
     onOpenProcurement: (UUID) -> Unit = {},
+    onReplaceFile: (BillFileReplaceDraft) -> Unit = {},
     onRefresh: () -> Job? = { null },
 ) {
     val refresh = rememberJobRefresh(onRefresh)
     var showSubmit by remember { mutableStateOf(false) }
     var showReject by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showReplace by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val tone = when (item.status) {
         BillStatus.APPROVED -> StatusTone.Positive
@@ -355,6 +458,7 @@ fun BillDetailScreen(
     }
     val downloadUrl = item.downloadUrl
     val canPreviewImage = item.isImagePreviewable && !downloadUrl.isNullOrBlank()
+    val history = versions.ifEmpty { listOf(item) }
 
     DetailContentScaffold(
         title = "Finance › Bill",
@@ -389,7 +493,7 @@ fun BillDetailScreen(
             DetailHeroCard {
                 DetailHeroHeader(
                     title = item.displayName,
-                    overline = "Bill",
+                    overline = "Bill · v${item.version}",
                     status = item.status.name.replace('_', ' '),
                     statusTone = tone,
                 )
@@ -444,6 +548,13 @@ fun BillDetailScreen(
             ) {
                 DetailCallout("Finance approved — waiting on vertical admin")
             }
+            DetailTonalAction(
+                "Version history (${history.size})",
+                onClick = { showHistory = true },
+            )
+            if (canBillWrite) {
+                DetailTonalAction("Replace file", onClick = { showReplace = true })
+            }
             DetailSectionLabel("Actions")
             if (item.status == BillStatus.DRAFT) {
                 DetailPrimaryAction(
@@ -460,7 +571,11 @@ fun BillDetailScreen(
                 if (!canBillWrite) AclLockedHint()
             }
             if (item.status == BillStatus.IN_REVIEW) {
-                DetailTonalAction("Approve", onClick = onApprove, enabled = canApprove)
+                DetailTonalAction(
+                    if (approveGlobally) "Approve globally" else "Approve",
+                    onClick = onApprove,
+                    enabled = canApprove,
+                )
                 DetailSecondaryAction(
                     "Reject",
                     onClick = { showReject = true },
@@ -479,6 +594,50 @@ fun BillDetailScreen(
                 verticalStaff = verticalStaff,
                 onSubmit = { onSubmit(it); showSubmit = false },
                 onDismiss = { showSubmit = false },
+            )
+        }
+    }
+    if (showHistory) {
+        ConveneModalBottomSheet(onDismissRequest = { showHistory = false }) {
+            FormSheetColumn {
+                Text("Bill versions", style = MaterialTheme.typography.headlineSmall)
+                history.sortedByDescending { it.version }.forEach { version ->
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = if (version.id == item.id) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                    ) {
+                        Column(Modifier.padding(ConveneSpacing.md)) {
+                            Text(
+                                "v${version.version} · ${version.displayName}",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                version.status.name.replace('_', ' '),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                TextButton({ showHistory = false }, Modifier.fillMaxWidth()) { Text("Close") }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+    if (showReplace) {
+        ConveneModalBottomSheet(onDismissRequest = { showReplace = false }) {
+            ReplaceBillFileSheet(
+                lineageId = item.lineageId ?: item.id,
+                onReplace = {
+                    onReplaceFile(it)
+                    showReplace = false
+                },
+                onDismiss = { showReplace = false },
             )
         }
     }
@@ -535,7 +694,7 @@ fun ProcurementFormSheet(
                 FilterChip(
                     selected = verticalOrgId == orgId,
                     onClick = { verticalOrgId = orgId },
-                    label = { Text(slug.apiValue.replaceFirstChar { it.uppercase() }) },
+                    label = { Text(deskName(slug.apiValue)) },
                 )
             }
         }
@@ -703,6 +862,51 @@ private fun UploadBillSheet(
             enabled = pendingBytes != null,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Upload") }
+        TextButton(onDismiss, Modifier.fillMaxWidth()) { Text("Cancel") }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun ReplaceBillFileSheet(
+    lineageId: UUID,
+    onReplace: (BillFileReplaceDraft) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var pendingName by remember { mutableStateOf<String?>(null) }
+    var pendingMime by remember { mutableStateOf<String?>(null) }
+    var pendingBytes by remember { mutableStateOf<ByteArray?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val cr = context.contentResolver
+        pendingMime = cr.getType(uri)
+        pendingName = uri.lastPathSegment?.substringAfterLast('/') ?: "bill"
+        pendingBytes = cr.openInputStream(uri)?.use { it.readBytes() }
+    }
+    FormSheetColumn {
+        Text("Replace file", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Uploads a new version of this bill. Previous files stay in history.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(pendingName ?: "No file selected", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button({ picker.launch("*/*") }, Modifier.fillMaxWidth()) { Text("Choose file") }
+        Button(
+            {
+                val bytes = pendingBytes ?: return@Button
+                onReplace(
+                    BillFileReplaceDraft(
+                        lineageId = lineageId,
+                        bytes = bytes,
+                        fileName = pendingName ?: "bill",
+                        mimeType = pendingMime,
+                    ),
+                )
+            },
+            enabled = pendingBytes != null,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Replace") }
         TextButton(onDismiss, Modifier.fillMaxWidth()) { Text("Cancel") }
         Spacer(Modifier.height(20.dp))
     }

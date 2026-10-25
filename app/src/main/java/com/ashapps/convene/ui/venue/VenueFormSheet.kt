@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.data.model.VenueDraft
 import com.ashapps.convene.data.model.VenueType
+import com.ashapps.convene.data.model.label
 import com.ashapps.convene.ui.components.ChoiceChips
 import com.ashapps.convene.ui.components.FormSheetColumn
 import com.ashapps.convene.ui.components.PrimaryButton
@@ -36,7 +37,7 @@ fun VenueFormSheet(
     var venueType by remember(initial?.id) {
         mutableStateOf(initial?.venueType ?: VenueType.HALL)
     }
-    var isHidden by remember(initial?.id) { mutableStateOf(false) }
+    var isHidden by remember(initial?.id) { mutableStateOf(initial?.isHidden == true) }
     val canSubmit = name.isNotBlank() && !isSaving
 
     FormSheetColumn {
@@ -65,7 +66,7 @@ fun VenueFormSheet(
                 options = VenueType.entries,
                 selected = venueType,
                 onSelect = { venueType = it },
-                label = { it.name.replace('_', ' ') },
+                label = { it.label() },
             )
         }
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth()) {

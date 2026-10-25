@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.data.model.VenueEvent
+import com.ashapps.convene.data.model.label
 import com.ashapps.convene.ui.components.AclLockedHint
 import com.ashapps.convene.ui.components.DetailCallout
 import com.ashapps.convene.ui.components.DetailContentScaffold
@@ -41,11 +44,14 @@ import com.ashapps.convene.ui.components.DetailHeroHeader
 import com.ashapps.convene.ui.components.DetailMetricRow
 import com.ashapps.convene.ui.components.DetailMetricTile
 import com.ashapps.convene.ui.components.DetailSectionLabel
+import com.ashapps.convene.ui.components.DetailTonalAction
 import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.OpsSection
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
 import com.ashapps.convene.ui.components.aclDimmed
+import com.ashapps.convene.data.remote.OrgCatalog
+import com.ashapps.convene.ui.event.EventFormSheet
 import com.ashapps.convene.ui.hub.HubViewModel
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import java.util.UUID
@@ -61,18 +67,26 @@ fun VenueDetailScreen(
     onNotify: () -> Unit = {},
     onPosters: () -> Unit = {},
     onProposePoster: () -> Unit = {},
+    onFinance: () -> Unit = {},
     canEditVenue: Boolean = false,
+    canCreateEvent: Boolean = false,
     viewModel: HubViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showEdit by remember { mutableStateOf(false) }
+    var showCreateEvent by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
     // Prefer refreshed venue from hub state after edits.
     val current = state.venues.firstOrNull { it.id == venue.id } ?: venue
+    val now = remember { System.currentTimeMillis() }
+    val happening = events.filter { it.startTime <= now && it.endTime >= now }
+    val upcoming = events.filter { it.startTime > now }.sortedBy { it.startTime }
+    val past = events.filter { it.endTime < now }.sortedByDescending { it.startTime }
 
     DetailContentScaffold(
         title = "Hub › Venue",
         onBack = onBack,
-        subtitle = current.venueType.name.replace('_', ' '),
+        subtitle = current.venueType.label(),
         onRefresh = { viewModel.load() },
         refreshing = state.refreshing,
         actions = {
@@ -96,11 +110,24 @@ fun VenueDetailScreen(
                 DetailHeroCard {
                     DetailHeroHeader(
                         title = current.name,
-                        overline = current.venueType.name.replace('_', ' '),
-                        status = "Live",
-                        statusTone = StatusTone.Info,
+                        overline = current.venueType.label(),
+                        status = if (current.isHidden) "Hidden" else "Live",
+                        statusTone = if (current.isHidden) StatusTone.Attention else StatusTone.Info,
                     )
                     Text(current.description, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Owned by ${OrgCatalog.deskLabel(current.orgId)} · ${if (current.isHidden) "Hidden from Hub" else "Visible on Hub"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "ID ${current.id}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable {
+                            clipboard.setText(AnnotatedString(current.id.toString()))
+                        },
+                    )
                 }
             }
             item { DetailCallout(current.latestStatusUpdate.message) }
@@ -111,6 +138,47 @@ fun VenueDetailScreen(
                     DetailMetricTile("Design", current.designItemCount.toString(), StatusTone.Positive)
                 }
             }
+            if (!canEditVenue) {
+                item { AclLockedHint("Venue edits require general admin") }
+            } else {
+                item {
+                    DetailTonalAction(
+                        if (current.isHidden) "Show on Hub" else "Hide venue",
+                        onClick = {
+                            if (current.isHidden) {
+                                viewModel.showVenue(current.id)
+                            } else {
+                                viewModel.hideVenue(current.id)
+                            }
+                        },
+                    )
+                }
+            }
+            item { DetailSectionLabel("Events · ${events.size}") }
+            if (canCreateEvent) {
+                item {
+                    DetailTonalAction("Schedule event", onClick = { showCreateEvent = true })
+                }
+            }
+            if (happening.isNotEmpty()) {
+                item { DetailSectionLabel("Happening now · ${happening.size}") }
+                items(happening, key = { "now-${it.id}" }) { event ->
+                    VenueEventRow(event = event, modifier = Modifier.clickable { onEvent(event.id) })
+                }
+            }
+            if (upcoming.isNotEmpty()) {
+                item { DetailSectionLabel("Upcoming · ${upcoming.size}") }
+                items(upcoming, key = { "up-${it.id}" }) { event ->
+                    VenueEventRow(event = event, modifier = Modifier.clickable { onEvent(event.id) })
+                }
+            }
+            if (past.isNotEmpty()) {
+                item { DetailSectionLabel("Past · ${past.size}") }
+                items(past, key = { "past-${it.id}" }) { event ->
+                    VenueEventRow(event = event, modifier = Modifier.clickable { onEvent(event.id) })
+                }
+            }
+            if (events.isEmpty()) item { EmptyState("No events scheduled at this venue.") }
             item {
                 OpsSection(
                     onStatus = onStatus,
@@ -118,19 +186,9 @@ fun VenueDetailScreen(
                     onStaff = onStaff,
                     onPosters = onPosters,
                     onProposePoster = onProposePoster,
+                    onFinance = onFinance,
                 )
             }
-            if (!canEditVenue) {
-                item { AclLockedHint("Venue edits require general admin") }
-            }
-            item { DetailSectionLabel("Events · ${events.size}") }
-            items(events, key = { it.id }) { event ->
-                VenueEventRow(
-                    event = event,
-                    modifier = Modifier.clickable { onEvent(event.id) },
-                )
-            }
-            if (events.isEmpty()) item { EmptyState("No events scheduled at this venue.") }
         }
     }
     if (showEdit) {
@@ -141,6 +199,19 @@ fun VenueDetailScreen(
                 errorMessage = state.saveError,
                 onSave = { draft ->
                     viewModel.updateVenue(current.id, draft) { showEdit = false }
+                },
+            )
+        }
+    }
+    if (showCreateEvent && canCreateEvent) {
+        ConveneModalBottomSheet(onDismissRequest = { showCreateEvent = false }) {
+            EventFormSheet(
+                venues = state.venues,
+                initialVenueId = current.id,
+                isSaving = state.saving,
+                errorMessage = state.saveError,
+                onSave = { draft ->
+                    viewModel.createEvent(draft) { showCreateEvent = false }
                 },
             )
         }

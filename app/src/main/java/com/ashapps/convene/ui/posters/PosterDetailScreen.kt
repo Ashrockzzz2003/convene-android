@@ -5,6 +5,7 @@ package com.ashapps.convene.ui.posters
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,23 +17,29 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import com.ashapps.convene.ui.components.ConveneModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -51,6 +59,7 @@ import com.ashapps.convene.data.model.PosterAttachment
 import com.ashapps.convene.data.model.PosterAttachmentKind
 import com.ashapps.convene.data.model.PosterDraft
 import com.ashapps.convene.data.model.PosterStatus
+import com.ashapps.convene.data.model.primaryArtwork
 import com.ashapps.convene.data.remote.isPresignedExpired
 import com.ashapps.convene.data.remote.mimeForAttachmentKind
 import com.ashapps.convene.data.remote.openPresignedInOtherApp
@@ -76,6 +85,7 @@ import com.ashapps.convene.ui.components.ReviewerChipsRow
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.WorkflowTimeline
 import com.ashapps.convene.ui.components.WorkflowTimelineEvent
+import com.ashapps.convene.ui.components.actorCaption
 import com.ashapps.convene.ui.components.aclDimmed
 import com.ashapps.convene.ui.theme.ConveneSpacing
 import com.ashapps.convene.ui.util.formatDayTime
@@ -90,6 +100,7 @@ fun PosterDetailScreen(
     canWrite: Boolean = false,
     canReview: Boolean = false,
     canActOnReview: Boolean = false,
+    approveGlobally: Boolean = false,
     uploading: Boolean = false,
     errorMessage: String? = null,
     onBack: () -> Unit,
@@ -115,6 +126,7 @@ fun PosterDetailScreen(
     var showUpload by remember { mutableStateOf(false) }
     var showAddReviewers by remember { mutableStateOf(false) }
     var previewImages by remember { mutableStateOf<List<PosterAttachment>?>(null) }
+    var previewVersion by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
     val tone = poster.status.tone()
     val railIndex = when (poster.status) {
@@ -124,13 +136,18 @@ fun PosterDetailScreen(
         PosterStatus.REJECTED -> 1
         PosterStatus.CANCELLED -> -1
     }
-    val imageAttachments = poster.attachments.filter { it.kind == PosterAttachmentKind.IMAGE }
+    LaunchedEffect(poster.version) { previewVersion = null }
+    val viewing = previewVersion?.let { v -> versions.find { it.version == v } } ?: poster
+    val isLatest = viewing.version == poster.version
+    val stageAttachments = viewing.attachments
+    val imageAttachments = stageAttachments.filter { it.kind == PosterAttachmentKind.IMAGE }
+    val extraFiles = stageAttachments.filter { it.id != stageAttachments.primaryArtwork()?.id }
     val summaryHint = poster.reviewSummary
         ?.takeIf { it.needsMandatoryHint() }
         ?.mandatoryHintLabel()
 
     DetailContentScaffold(
-        title = "PR › Poster",
+        title = "Design › Poster",
         onBack = onBack,
         subtitle = poster.venueName.ifBlank { "Poster" },
         onRefresh = refresh.onRefresh,
@@ -153,15 +170,54 @@ fun PosterDetailScreen(
                 .padding(ConveneSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
         ) {
+            ArtworkStage(
+                attachments = stageAttachments,
+                version = viewing.version,
+                isLatest = isLatest,
+                onBackToLatest = if (!isLatest) {
+                    { previewVersion = null }
+                } else {
+                    null
+                },
+                onPreview = { file ->
+                    if (file.kind == PosterAttachmentKind.IMAGE) {
+                        previewImages = imageAttachments.ifEmpty { listOf(file) }
+                    } else {
+                        openAttachment(context, poster.id, file, onRefreshAttachment)
+                    }
+                },
+                onOpenExternal = { file ->
+                    openAttachment(context, poster.id, file, onRefreshAttachment)
+                },
+                emptyAction = if (!poster.isTerminal && isLatest) {
+                    {
+                        DetailTonalAction(
+                            if (uploading) "Uploading…" else "Upload artwork",
+                            onClick = { showUpload = true },
+                            enabled = canWrite && !uploading,
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
+
             DetailHeroCard {
                 DetailHeroHeader(
                     title = poster.title,
-                    overline = "${poster.posterType.name.replace('_', ' ')} · Version ${poster.version}",
+                    overline = buildString {
+                        append(poster.posterType.name.replace('_', ' '))
+                        poster.audienceType?.let { append(" · ${it.replace('_', ' ')}") }
+                        append(" · Version ${poster.version}")
+                    },
                     status = poster.status.name.replace('_', ' '),
                     statusTone = tone,
                 )
                 if (railIndex >= 0) {
                     ReviewProgressRail(listOf("Draft", "Review", "Approved"), railIndex)
+                }
+                if (poster.details.isNotBlank()) {
+                    Text(poster.details, style = MaterialTheme.typography.bodyLarge)
                 }
             }
 
@@ -172,30 +228,35 @@ fun PosterDetailScreen(
             poster.rejectionReason?.takeIf { poster.status == PosterStatus.REJECTED }?.let {
                 DetailCallout("Rejected: $it")
             }
-
-            DetailSectionLabel("Reviewers")
-            ReviewerChipsRow(
-                reviewers = poster.reviewers,
-                hint = summaryHint,
-                onRemovePending = if (canWrite) onRemoveReviewer else null,
-            )
-            if (!poster.isTerminal) {
-                DetailTonalAction(
-                    "Add optional reviewers",
-                    onClick = { showAddReviewers = true },
-                    enabled = canWrite,
+            if (!isLatest) {
+                DetailCallout(
+                    "Previewing v${viewing.version}. Review actions still apply to latest (v${poster.version}).",
                 )
-                if (!canWrite) AclLockedHint()
             }
 
             if (!poster.isTerminal) {
                 DetailSectionLabel("Review")
+                if (isLatest && stageAttachments.isNotEmpty()) {
+                    DetailTonalAction(
+                        if (uploading) "Uploading…" else "Upload artwork",
+                        onClick = {
+                            previewVersion = null
+                            showUpload = true
+                        },
+                        enabled = canWrite && !uploading,
+                    )
+                    if (!canWrite) AclLockedHint("Upload requires write access")
+                }
                 if (poster.status == PosterStatus.DRAFT || poster.status == PosterStatus.REJECTED) {
                     DetailPrimaryAction("Submit for review", onClick = onSubmit, enabled = canWrite)
                     if (!canWrite) AclLockedHint()
                 }
                 if (poster.status == PosterStatus.IN_REVIEW) {
-                    DetailTonalAction("Approve", onClick = onApprove, enabled = canActOnReview)
+                    DetailTonalAction(
+                        if (approveGlobally) "Approve globally" else "Approve",
+                        onClick = onApprove,
+                        enabled = canActOnReview,
+                    )
                     DetailSecondaryAction(
                         "Reject",
                         onClick = { showReject = true },
@@ -214,6 +275,21 @@ fun PosterDetailScreen(
                 )
             }
 
+            DetailSectionLabel("Reviewers")
+            ReviewerChipsRow(
+                reviewers = poster.reviewers,
+                hint = summaryHint,
+                onRemovePending = if (canWrite) onRemoveReviewer else null,
+            )
+            if (!poster.isTerminal) {
+                DetailTonalAction(
+                    "Add optional reviewers",
+                    onClick = { showAddReviewers = true },
+                    enabled = canWrite,
+                )
+                if (!canWrite) AclLockedHint()
+            }
+
             DetailSectionLabel("Details")
             DetailMetricRow {
                 DetailMetricTile("Venue", poster.venueName.ifBlank { "—" })
@@ -221,27 +297,24 @@ fun PosterDetailScreen(
             }
             DetailMetricRow {
                 DetailMetricTile("Type", poster.posterType.name.replace('_', ' '))
-                DetailMetricTile("Due", poster.dueAt?.let { formatDayTime(it) } ?: "—")
+                DetailMetricTile(
+                    if (poster.audienceType != null) "Audience" else "Due",
+                    poster.audienceType?.replace('_', ' ')
+                        ?: poster.dueAt?.let { formatDayTime(it) }
+                        ?: "—",
+                )
             }
             poster.assignedDesigner?.let {
                 Text("Designer · $it", style = MaterialTheme.typography.bodyMedium)
             }
-            if (poster.details.isNotBlank()) {
-                Text(poster.details, style = MaterialTheme.typography.bodyLarge)
-            }
 
-            DetailSectionLabel("Artwork")
-            if (poster.attachments.isEmpty()) {
-                Text(
-                    "No artwork uploaded yet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                poster.attachments.forEach { file ->
+            if (extraFiles.isNotEmpty()) {
+                DetailSectionLabel("More files")
+                extraFiles.forEach { file ->
                     AttachmentCard(
                         file = file,
                         isCurrent = file.version == poster.version,
+                        compact = true,
                         onOpenExternal = {
                             openAttachment(context, poster.id, file, onRefreshAttachment)
                         },
@@ -255,22 +328,25 @@ fun PosterDetailScreen(
                     )
                 }
             }
-            if (!poster.isTerminal) {
-                DetailTonalAction(
-                    if (uploading) "Uploading…" else "Upload artwork",
-                    onClick = { showUpload = true },
-                    enabled = canWrite && !uploading,
-                )
-                if (!canWrite) AclLockedHint("Upload requires write access")
-            }
 
             if (versions.isNotEmpty()) {
                 DetailSectionLabel("Versions")
+                Text(
+                    "Tap an older version to preview its artwork.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 versions.sortedByDescending { it.version }.forEach { version ->
+                    val selected = viewing.version == version.version
+                    val latest = version.version == poster.version
                     Surface(
-                        Modifier.fillMaxWidth(),
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                previewVersion = if (latest) null else version.version
+                            },
                         shape = MaterialTheme.shapes.large,
-                        color = if (version.version == poster.version) {
+                        color = if (selected) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLow
@@ -278,13 +354,18 @@ fun PosterDetailScreen(
                     ) {
                         Column(Modifier.padding(ConveneSpacing.md)) {
                             Text(
-                                "v${version.version} · ${version.status.name.replace('_', ' ')}",
+                                buildString {
+                                    append("v${version.version}")
+                                    if (latest) append(" · latest")
+                                    append(" · ${version.status.name.replace('_', ' ')}")
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
-                                "${version.attachments.size} file(s) · ${version.title}",
+                                version.attachments.primaryArtwork()?.name
+                                    ?: "${version.attachments.size} file(s) · ${version.title}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = LocalContentColor.current.copy(alpha = 0.72f),
                             )
                         }
                     }
@@ -297,6 +378,7 @@ fun PosterDetailScreen(
             poster.comments.forEach { comment ->
                 ReviewCommentCard(
                     author = comment.authorName,
+                    authorEmail = comment.authorEmail,
                     body = comment.body,
                     versionLabel = "v${comment.version}",
                 )
@@ -316,6 +398,7 @@ fun PosterDetailScreen(
                         title = it.message,
                         detail = it.detail,
                         timestamp = formatDayTime(it.occurredAt),
+                        actor = actorCaption(it.actorName, it.actorEmail),
                     )
                 },
             )
@@ -363,6 +446,7 @@ fun PosterDetailScreen(
                 title = poster.title,
                 details = poster.details,
                 posterType = poster.posterType,
+                audienceType = poster.audienceType,
                 venueId = poster.venueId,
                 eventId = poster.eventId,
                 venueName = poster.venueName,
@@ -420,11 +504,136 @@ fun PosterDetailScreen(
 }
 
 @Composable
+private fun ArtworkStage(
+    attachments: List<PosterAttachment>,
+    version: Int,
+    isLatest: Boolean,
+    onPreview: (PosterAttachment) -> Unit,
+    onOpenExternal: (PosterAttachment) -> Unit,
+    onBackToLatest: (() -> Unit)?,
+    emptyAction: (@Composable () -> Unit)?,
+) {
+    val primary = attachments.primaryArtwork()
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (primary?.kind == PosterAttachmentKind.IMAGE) {
+            Color.Black
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = if (primary == null) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        } else {
+            null
+        },
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            when {
+                primary == null -> {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 220.dp)
+                            .padding(ConveneSpacing.xl),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm, Alignment.CenterVertically),
+                    ) {
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text("No artwork yet", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Upload the poster file being reviewed — images show here; PDFs open in another app.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        emptyAction?.invoke()
+                    }
+                }
+                primary.kind == PosterAttachmentKind.IMAGE && !primary.downloadUrl.isNullOrBlank() -> {
+                    PresignedAsyncImage(
+                        url = primary.downloadUrl,
+                        contentDescription = primary.name,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 220.dp, max = 420.dp)
+                            .clickable { onPreview(primary) },
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+                else -> {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 180.dp)
+                            .clickable { onPreview(primary) }
+                            .padding(ConveneSpacing.xl),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(ConveneSpacing.sm, Alignment.CenterVertically),
+                    ) {
+                        Icon(
+                            Icons.Default.Description,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(primary.name, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                        TextButton(onClick = { onOpenExternal(primary) }) { Text("Open in another app") }
+                    }
+                }
+            }
+            Row(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(ConveneSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = Color.Black.copy(alpha = 0.7f),
+                    contentColor = Color.White,
+                ) {
+                    Text(
+                        buildString {
+                            append("v$version")
+                            if (isLatest) append(" · latest")
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                if (onBackToLatest != null) {
+                    Surface(
+                        onClick = onBackToLatest,
+                        shape = MaterialTheme.shapes.small,
+                        color = Color.Black.copy(alpha = 0.7f),
+                        contentColor = Color.White,
+                    ) {
+                        Text(
+                            "Latest",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AttachmentCard(
     file: PosterAttachment,
     isCurrent: Boolean,
     onOpenExternal: () -> Unit,
     onPreview: () -> Unit,
+    compact: Boolean = false,
 ) {
     Surface(
         Modifier
@@ -438,7 +647,7 @@ private fun AttachmentCard(
         },
     ) {
         Column(Modifier.padding(ConveneSpacing.md), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (file.kind == PosterAttachmentKind.IMAGE && !file.downloadUrl.isNullOrBlank()) {
+            if (!compact && file.kind == PosterAttachmentKind.IMAGE && !file.downloadUrl.isNullOrBlank()) {
                 PresignedAsyncImage(
                     url = file.downloadUrl,
                     contentDescription = file.name,
@@ -461,9 +670,11 @@ private fun AttachmentCard(
                     file.dimensions,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalContentColor.current.copy(alpha = 0.72f),
             )
-            TextButton(onClick = onOpenExternal) { Text("Open in another app") }
+            if (!compact) {
+                TextButton(onClick = onOpenExternal) { Text("Open in another app") }
+            }
         }
     }
 }
@@ -479,11 +690,15 @@ private fun ImagePreviewDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f)) {
+        Surface(Modifier.fillMaxSize(), color = Color.Black.copy(alpha = 0.94f), contentColor = Color.White) {
             Column(Modifier.fillMaxSize().padding(ConveneSpacing.lg)) {
+                val onPreview = ButtonDefaults.textButtonColors(contentColor = Color.White)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onDismiss) { Text("Close") }
-                    TextButton(onClick = { onOpenExternal(images[pager.currentPage]) }) {
+                    TextButton(onClick = onDismiss, colors = onPreview) { Text("Close") }
+                    TextButton(
+                        onClick = { onOpenExternal(images[pager.currentPage]) },
+                        colors = onPreview,
+                    ) {
                         Text("Open in another app")
                     }
                 }

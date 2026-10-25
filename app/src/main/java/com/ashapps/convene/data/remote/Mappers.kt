@@ -4,6 +4,7 @@ import com.ashapps.convene.data.model.AccommodationGuest
 import com.ashapps.convene.data.model.AccommodationPool
 import com.ashapps.convene.data.model.AccommodationPoolStatus
 import com.ashapps.convene.data.model.AccommodationRoom
+import com.ashapps.convene.data.model.AccommodationRoomGender
 import com.ashapps.convene.data.model.AccommodationRoomType
 import com.ashapps.convene.data.model.ApprovalDecisionStatus
 import com.ashapps.convene.data.model.ApprovalReviewSummary
@@ -19,6 +20,7 @@ import com.ashapps.convene.data.model.EventSpeaker
 import com.ashapps.convene.data.model.FinanceBill
 import com.ashapps.convene.data.model.FinanceComment
 import com.ashapps.convene.data.model.FinanceProcurement
+import com.ashapps.convene.data.model.FinanceSettlement
 import com.ashapps.convene.data.model.FinanceTimelineEvent
 import com.ashapps.convene.data.model.FinanceWorkflowStatus
 import com.ashapps.convene.data.model.BillStatus
@@ -43,6 +45,7 @@ import com.ashapps.convene.data.model.SelfAccommodationState
 import com.ashapps.convene.data.model.SelfAccommodationStatus
 import com.ashapps.convene.data.model.StaffAllotment
 import com.ashapps.convene.data.model.StaffAssignment
+import com.ashapps.convene.data.model.ConferenceRole
 import com.ashapps.convene.data.model.StaffCategory
 import com.ashapps.convene.data.model.StaffMember
 import com.ashapps.convene.data.model.StaffOrgMembership
@@ -58,6 +61,7 @@ import com.ashapps.convene.data.model.TransportDerivedStatus
 import com.ashapps.convene.data.model.TransportFleetAssignment
 import com.ashapps.convene.data.model.TransportLocation
 import com.ashapps.convene.data.model.TripLeg
+import com.ashapps.convene.data.model.deskName
 import com.ashapps.convene.data.model.deriveTransportStatus
 import com.ashapps.convene.data.model.User
 import com.ashapps.convene.data.model.Venue
@@ -94,6 +98,7 @@ fun ApiVenueDto.toVenue(): Venue {
         itemCount = 0,
         financeItemCount = 0,
         designItemCount = 0,
+        isHidden = isHidden,
     )
 }
 
@@ -120,7 +125,10 @@ fun ApiStaffUserDto.toStaffMember(): StaffMember =
         name = name,
         email = email,
         phone = phone,
-        category = inferStaffCategory(email),
+        category = (type ?: category).toStaffCategory() ?: inferStaffCategory(email),
+        conferenceRole = conferenceRole.toConferenceRole(),
+        affiliation = affiliation?.trim()?.takeIf { it.isNotEmpty() },
+        demoPassword = demoPassword,
         memberships = orgs.mapNotNull { org ->
             val vertical = org.orgSlug.toVerticalOrNull() ?: return@mapNotNull null
             StaffOrgMembership(
@@ -129,9 +137,23 @@ fun ApiStaffUserDto.toStaffMember(): StaffMember =
             )
         },
         isGeneralAdmin = isGeneralAdmin,
+        isPlatformAdmin = isPlatformAdministrator,
     )
 
-/** Client heuristic until the staff API stores category. */
+fun String?.toStaffCategory(): StaffCategory? = when (this?.trim()?.uppercase()) {
+    "STUDENT" -> StaffCategory.STUDENT
+    "FACULTY", "COLLEGE", "COLLEGE_STAFF" -> StaffCategory.FACULTY
+    "INDUSTRY" -> StaffCategory.INDUSTRY
+    "OTHER" -> StaffCategory.OTHER
+    else -> null
+}
+
+fun StaffCategory.toApiValue(): String = name
+
+fun String?.toConferenceRole(): ConferenceRole? =
+    this?.trim()?.uppercase()?.let { key -> ConferenceRole.entries.firstOrNull { it.name == key } }
+
+/** Client heuristic when the staff API omits type. */
 fun inferStaffCategory(email: String): StaffCategory {
     val normalized = email.trim().lowercase()
     return when {
@@ -140,9 +162,11 @@ fun inferStaffCategory(email: String): StaffCategory {
             normalized.startsWith("student") -> StaffCategory.STUDENT
         normalized.contains("@vendor") ||
             normalized.contains("vendor.") -> StaffCategory.OTHER
+        normalized.contains("industry") ||
+            normalized.contains("@corp") -> StaffCategory.INDUSTRY
         normalized.contains("@amrita") ||
             normalized.endsWith(".edu") ||
-            normalized.endsWith(".ac.in") -> StaffCategory.COLLEGE_STAFF
+            normalized.endsWith(".ac.in") -> StaffCategory.FACULTY
         else -> StaffCategory.OTHER
     }
 }
@@ -183,15 +207,17 @@ fun Vertical.toOrgSlug(): com.ashapps.convene.access.AccessRules.OrgSlug? = when
 
 fun WorkStatus.toApiValue(): String = when (this) {
     WorkStatus.UPCOMING -> "upcoming"
-    WorkStatus.ONGOING -> "ongoing"
+    WorkStatus.ONGOING -> "active"
     WorkStatus.AT_RISK -> "at_risk"
-    WorkStatus.COMPLETED -> "completed"
+    WorkStatus.COMPLETED -> "done"
+    WorkStatus.CANCELLED -> "cancelled"
 }
 
 fun String?.toWorkStatus(): WorkStatus = when (this?.lowercase()?.replace('-', '_')) {
-    "ongoing" -> WorkStatus.ONGOING
+    "ongoing", "active" -> WorkStatus.ONGOING
     "at_risk", "atrisk" -> WorkStatus.AT_RISK
-    "completed" -> WorkStatus.COMPLETED
+    "completed", "done" -> WorkStatus.COMPLETED
+    "cancelled", "canceled" -> WorkStatus.CANCELLED
     else -> WorkStatus.UPCOMING
 }
 
@@ -277,6 +303,8 @@ fun ApiStatusUpdateDto.toStatusUpdateEntry(): StatusUpdateEntry =
         title = title,
         orgId = orgId,
         authorUserId = authorUserId,
+        authorName = authorName?.takeIf { it.isNotBlank() },
+        authorEmail = authorEmail?.takeIf { it.isNotBlank() },
         createdAt = parseApiInstantMillis(createdAt),
         updatedAt = parseApiInstantMillis(updatedAt ?: createdAt),
     )
@@ -356,6 +384,8 @@ fun ApiTransportDto.toCabRequest(): CabRequest {
         id = UUID.fromString(id),
         guestName = guestName,
         guestEmail = guestEmail,
+        guestType = type.toStaffCategory(),
+        conferenceRole = conferenceRole.toConferenceRole(),
         notes = notes?.takeIf { it.isNotBlank() },
         orgId = orgId,
         status = TransportDerivedStatus.entries.firstOrNull { it.name == derivedStatus?.uppercase() }
@@ -393,6 +423,7 @@ fun ApiBedAllotmentDto.toRoomAllotment(): RoomAllotment =
             id = userId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID(),
             name = guestName,
             email = guestEmail,
+            phone = guestPhone?.takeIf { it.isNotBlank() },
         ),
         allottedAt = parseApiInstantMillis(allottedAt),
         notes = notes,
@@ -408,8 +439,16 @@ fun ApiAccommodationRoomDto.toAccommodationRoom(): AccommodationRoom =
         type = roomType.toAccommodationRoomType(),
         capacity = capacity,
         notes = notes.orEmpty(),
+        gender = gender.toAccommodationRoomGender(),
+        ac = ac,
         allotments = allotments.map { it.toRoomAllotment() },
     )
+
+fun String?.toAccommodationRoomGender(): AccommodationRoomGender? = when (this?.uppercase()) {
+    "MALE" -> AccommodationRoomGender.MALE
+    "FEMALE" -> AccommodationRoomGender.FEMALE
+    else -> null
+}
 
 fun ApiAccommodationPoolDto.toAccommodationPool(): AccommodationPool {
     val mappedRooms = rooms.map { it.toAccommodationRoom() }
@@ -518,6 +557,7 @@ fun ApiApprovalReviewerDto.toApprovalReviewer(): ApprovalReviewer {
         userId = userId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?: com.ashapps.convene.access.AccessRules.OPEN_SLOT_USER_ID,
         name = resolvedName,
+        email = email?.takeIf { it.isNotBlank() },
         kind = kind.toApprovalReviewerKind(),
         status = status.toApprovalDecisionStatus(),
         reason = reason,
@@ -595,6 +635,7 @@ fun ApiPosterCommentDto.toPosterComment(version: Int = 1): PosterComment =
     PosterComment(
         id = runCatching { UUID.fromString(id) }.getOrElse { UUID.randomUUID() },
         authorName = authorName.orEmpty().ifBlank { "User" },
+        authorEmail = authorEmail?.takeIf { it.isNotBlank() },
         body = body,
         version = version,
         createdAt = parseApiInstantMillis(createdAt),
@@ -606,6 +647,8 @@ fun ApiPosterTimelineDto.toPosterTimelineEvent(): PosterTimelineEvent =
         kind = kind.toPosterTimelineKind(),
         message = message,
         detail = detail,
+        actorName = actorName?.takeIf { it.isNotBlank() },
+        actorEmail = actorEmail?.takeIf { it.isNotBlank() },
         occurredAt = parseApiInstantMillis(occurredAt),
     )
 
@@ -616,6 +659,7 @@ fun ApiPosterDto.toPoster(): Poster {
         title = title,
         details = details.orEmpty(),
         posterType = posterType.toPosterType(),
+        audienceType = audienceType?.takeIf { it.isNotBlank() },
         status = status.toPosterStatus(),
         venueName = venueName.orEmpty(),
         eventName = eventName,
@@ -657,6 +701,7 @@ fun ApiProcurementCommentDto.toFinanceComment(): FinanceComment =
     FinanceComment(
         id = runCatching { UUID.fromString(id) }.getOrElse { UUID.randomUUID() },
         authorName = authorName.orEmpty().ifBlank { "Someone" },
+        authorEmail = authorEmail?.takeIf { it.isNotBlank() },
         body = body,
         createdAt = parseApiInstantMillis(createdAt),
     )
@@ -666,12 +711,16 @@ fun ApiProcurementTimelineDto.toFinanceTimelineEvent(): FinanceTimelineEvent =
         id = runCatching { UUID.fromString(id) }.getOrElse { UUID.randomUUID() },
         title = message.ifBlank { kind.orEmpty() },
         detail = detail,
+        actorName = actorName?.takeIf { it.isNotBlank() },
+        actorEmail = actorEmail?.takeIf { it.isNotBlank() },
         occurredAt = parseApiInstantMillis(occurredAt),
     )
 
 fun ApiProcurementBillDto.toFinanceBill(): FinanceBill =
     FinanceBill(
         id = UUID.fromString(id),
+        lineageId = (lineageId ?: id).let { runCatching { UUID.fromString(it) }.getOrNull() },
+        version = version.coerceAtLeast(1),
         procurementId = procurementId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
         billNumber = fileName.orEmpty(),
         fileName = fileName.orEmpty(),
@@ -696,7 +745,7 @@ fun ApiProcurementDto.toFinanceProcurement(): FinanceProcurement {
         purpose = description.orEmpty(),
         verticalOrgId = verticalOrgId,
         orgId = orgId,
-        category = verticalSlug.replaceFirstChar { it.uppercase() }.ifBlank { "Procurement" },
+        category = deskName(verticalSlug).ifBlank { "Procurement" },
         venueId = venueId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
         eventId = eventId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
         venueName = venueName.orEmpty(),
@@ -713,5 +762,15 @@ fun ApiProcurementDto.toFinanceProcurement(): FinanceProcurement {
         bills = mappedBills,
         reviewers = reviewers.map { it.toApprovalReviewer() },
         reviewSummary = reviewSummary?.toApprovalReviewSummary(),
+        settlement = settlement.toFinanceSettlement(),
+        dispatchedCents = dispatchedCents,
+        pendingDispatchCents = pendingDispatchCents,
     )
+}
+
+fun String?.toFinanceSettlement(): FinanceSettlement = when (this?.lowercase()) {
+    "pending_dispatch" -> FinanceSettlement.PENDING_DISPATCH
+    "partially_dispatched" -> FinanceSettlement.PARTIALLY_DISPATCHED
+    "dispatched" -> FinanceSettlement.DISPATCHED
+    else -> FinanceSettlement.NONE
 }

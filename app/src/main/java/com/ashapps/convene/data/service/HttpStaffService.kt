@@ -42,6 +42,10 @@ class HttpStaffService @Inject constructor(
             .sortedBy { it.name.lowercase() }
     }
 
+    override suspend fun getMember(id: UUID): StaffMember = api.runCatching {
+        api.unwrap(staffApi.get(id.toString())).toStaffMember()
+    }
+
     override suspend fun saveMember(member: StaffMember): StaffSaveResult = api.runCatching {
         require(member.name.isNotBlank()) { "Name is required." }
         require(member.email.contains('@')) { "A valid email is required." }
@@ -52,6 +56,9 @@ class HttpStaffService @Inject constructor(
         val phone = member.phone?.trim()?.ifBlank { null }
         val email = member.email.trim().lowercase()
         val name = member.name.trim()
+        val type = member.category.name
+        val conferenceRole = member.conferenceRole?.name
+        val affiliation = member.affiliation?.trim()?.ifBlank { null }
 
         if (exists(member.id)) {
             updateExisting(
@@ -59,6 +66,9 @@ class HttpStaffService @Inject constructor(
                 name = name,
                 phone = phone,
                 email = email,
+                type = type,
+                conferenceRole = conferenceRole,
+                affiliation = affiliation,
                 desired = memberships,
             )
             StaffSaveResult()
@@ -67,6 +77,10 @@ class HttpStaffService @Inject constructor(
                 name = name,
                 email = email,
                 phone = phone,
+                type = type,
+                conferenceRole = conferenceRole,
+                affiliation = affiliation,
+                demoPassword = member.demoPassword,
                 isGeneralAdmin = member.isGeneralAdmin,
                 memberships = memberships,
             )
@@ -94,6 +108,10 @@ class HttpStaffService @Inject constructor(
         name: String,
         email: String,
         phone: String?,
+        type: String,
+        conferenceRole: String?,
+        affiliation: String?,
+        demoPassword: Boolean,
         isGeneralAdmin: Boolean,
         memberships: List<StaffOrgMembership>,
     ): StaffSaveResult {
@@ -104,9 +122,13 @@ class HttpStaffService @Inject constructor(
                         name = name,
                         email = email,
                         phone = phone,
+                        type = type,
+                        conferenceRole = conferenceRole,
+                        affiliation = affiliation,
                         orgIds = null,
                         orgRole = null,
                         isGeneralAdmin = true,
+                        demoPassword = demoPassword,
                     ),
                 ),
             )
@@ -125,9 +147,13 @@ class HttpStaffService @Inject constructor(
                         name = name,
                         email = email,
                         phone = phone,
+                        type = type,
+                        conferenceRole = conferenceRole,
+                        affiliation = affiliation,
                         orgIds = orgIds,
                         orgRole = role.toApiValue(),
                         isGeneralAdmin = isGeneralAdmin && first,
+                        demoPassword = demoPassword,
                     ),
                 ),
             )
@@ -142,6 +168,9 @@ class HttpStaffService @Inject constructor(
         name: String,
         phone: String?,
         email: String,
+        type: String,
+        conferenceRole: String?,
+        affiliation: String?,
         desired: List<StaffOrgMembership>,
     ) {
         val current = api.unwrap(staffApi.get(id))
@@ -164,6 +193,9 @@ class HttpStaffService @Inject constructor(
                 body = PatchStaffUserRequest(
                     name = name,
                     phone = phone,
+                    type = type,
+                    conferenceRole = conferenceRole,
+                    affiliation = affiliation,
                     addOrgIds = null,
                     removeOrgIds = removeOrgIds.ifEmpty { null },
                 ),
@@ -183,6 +215,9 @@ class HttpStaffService @Inject constructor(
                         name = name,
                         email = email,
                         phone = phone,
+                        type = type,
+                        conferenceRole = conferenceRole,
+                        affiliation = affiliation,
                         orgIds = orgIds,
                         orgRole = role.toApiValue(),
                         isGeneralAdmin = false,

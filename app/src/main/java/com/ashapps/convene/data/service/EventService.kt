@@ -18,6 +18,7 @@ interface EventService {
     suspend fun removeSpeaker(eventId: UUID, speakerId: UUID)
     suspend fun fetchEntries(eventId: UUID): List<EventEntry>
     suspend fun fetchRegisteredAttendees(eventId: UUID): List<RegisteredAttendee>
+    suspend fun createRegistration(eventId: UUID, name: String, email: String, organization: String?): RegisteredAttendee
     suspend fun addAdHocEntry(eventId: UUID, draft: EventEntryDraft, enteredBy: String): EventEntry
     suspend fun addRegisteredEntries(eventId: UUID, attendeeIds: List<UUID>, gateNote: String?, enteredBy: String): List<EventEntry>
     suspend fun updateEntry(id: UUID, eventId: UUID, draft: EventEntryDraft): EventEntry
@@ -134,6 +135,24 @@ class MockEventService @Inject constructor() : EventService {
     }
 
     override suspend fun fetchEntries(eventId: UUID) = lock.withLock { entries[eventId].orEmpty().sortedByDescending { it.enteredAt } }
+    override suspend fun createRegistration(
+        eventId: UUID,
+        name: String,
+        email: String,
+        organization: String?,
+    ): RegisteredAttendee = lock.withLock {
+        require(name.isNotBlank()) { "Name is required." }
+        require(email.contains('@')) { "Valid email is required." }
+        val attendee = RegisteredAttendee(
+            eventId = eventId,
+            name = name.trim(),
+            email = email.trim().lowercase(),
+            organization = organization?.trim()?.ifBlank { null },
+        )
+        roster.getOrPut(eventId) { mutableListOf() } += attendee
+        attendee
+    }
+
     override suspend fun fetchRegisteredAttendees(eventId: UUID) = lock.withLock {
         roster.getOrPut(eventId) {
             mutableListOf(

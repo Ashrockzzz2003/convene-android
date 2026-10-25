@@ -26,6 +26,7 @@ enum class ApprovalDecisionStatus {
 data class ApprovalReviewer(
     val userId: UUID,
     val name: String,
+    val email: String? = null,
     val kind: ApprovalReviewerKind,
     val status: ApprovalDecisionStatus,
     val reason: String? = null,
@@ -55,7 +56,7 @@ data class ApprovalReviewSummary(
     }
 
     fun mandatoryHintLabel(): String = when {
-        prAdminApprovalRequired == true && prAdminApproved != true -> "Needs PR admin approval"
+        prAdminApprovalRequired == true && prAdminApproved != true -> "Needs Design admin approval"
         financeApproved == false -> "Needs finance approval"
         mandatoryDone == false && currentStage != null -> "Needs stage $currentStage approval"
         mandatoryDone == false -> "Needs mandatory approval"

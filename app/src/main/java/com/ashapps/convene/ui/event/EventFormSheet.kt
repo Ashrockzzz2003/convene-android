@@ -56,7 +56,7 @@ fun EventFormSheet(
         mutableLongStateOf(initial?.endTime ?: (startAt + hourMs * 2))
     }
     val canSubmit = name.isNotBlank() && selectedVenue != null && endAt > startAt && !isSaving
-    val venueLocked = initial != null
+    val venueLocked = initial != null || initialVenueId != null
 
     FormSheetColumn {
         Text(title, style = MaterialTheme.typography.headlineSmall)

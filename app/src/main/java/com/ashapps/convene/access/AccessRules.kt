@@ -93,8 +93,8 @@ object AccessRules {
         Perm.NOTIFY_SEND, Perm.NOTIFY_READ,
         Perm.TRANSPORT_READ, Perm.TRANSPORT_NOTIFY,
         Perm.ACCOMMODATION_POOL_READ,
-        Perm.PROCUREMENT_READ, Perm.PROCUREMENT_COMMENT,
-        Perm.BILL_READ,
+        Perm.PROCUREMENT_READ, Perm.PROCUREMENT_WRITE, Perm.PROCUREMENT_COMMENT,
+        Perm.BILL_READ, Perm.BILL_WRITE,
         Perm.POSTER_READ, Perm.POSTER_WRITE,
     )
 
@@ -188,6 +188,9 @@ object AccessRules {
     fun User.canApproveProcurement(orgId: String): Boolean =
         can(Perm.PROCUREMENT_APPROVE, orgId)
 
+    fun User.canDispatchProcurement(financeOrgId: String): Boolean =
+        isSuper() || isGeneral() || canApproveProcurement(financeOrgId)
+
     /**
      * Mirrors backend RecordDecision / open-slot rules for the current pending
      * mandatory stage (or a pending optional chip assigned to this user).
@@ -224,29 +227,44 @@ object AccessRules {
     fun User.canReviewPoster(orgId: String): Boolean =
         can(Perm.POSTER_REVIEW, orgId)
 
+    fun User.isOrgAdmin(slug: OrgSlug): Boolean =
+        membershipsFor(slug).any { it.role.equals("admin", ignoreCase = true) }
+
+    /** Assigned work list — desk members only. Admins use Hub / vertical desks. */
+    fun User.needsWork(): Boolean =
+        memberships.any { it.role.equals("member", ignoreCase = true) }
+
+    fun User.needsUsers(): Boolean = canStaffWriteAnywhere()
+
+    fun User.needsStay(): Boolean = hasVertical(OrgSlug.Accommodation)
+
     /**
-     * Hub is venues & events (hall / food / design / sponsor desks).
-     * Transport, Stay, Finance, and PR each have their own main tab — do not
-     * also dump those users onto Hub.
+     * Hub is venues (hall / food / design / sponsor / PR desks).
+     * Venue **admins** manage places; members use Work instead.
      */
     fun User.needsHub(): Boolean =
         isSuper() ||
             isGeneral() ||
-            hasVertical(OrgSlug.Hall) ||
-            hasVertical(OrgSlug.Food) ||
-            hasVertical(OrgSlug.Design) ||
-            hasVertical(OrgSlug.Sponsor)
+            listOf(OrgSlug.Hall, OrgSlug.Food, OrgSlug.Pr, OrgSlug.Design, OrgSlug.Sponsor)
+                .any { isOrgAdmin(it) }
+
+    /** Any desk membership can propose / track spend — not only finance vertical. */
+    fun User.needsFinance(): Boolean =
+        isSuper() || isGeneral() || memberships.isNotEmpty()
 
     /**
-     * Vertical tabs when [hasVertical]. Hub only when [needsHub].
-     * Guests get an empty list (self-serve entry points only — none yet).
+     * Members land on Work + Finance. Org admins get Hub / vertical desks
+     * (and Finance). Guests get an empty list (guest home).
      */
     fun User.visibleMainTabs(): List<MainTab> {
         if (isGuest()) return emptyList()
         val tabs = linkedSetOf<MainTab>()
+        if (needsWork()) tabs += MainTab.Work
         if (needsHub()) tabs += MainTab.Hub
+        if (needsUsers()) tabs += MainTab.Registrations
         for ((slug, tab) in tabBySlug) {
-            if (hasVertical(slug)) tabs += tab
+            val show = if (tab == MainTab.Finance) needsFinance() else hasVertical(slug)
+            if (show) tabs += tab
         }
         return tabs.toList()
     }

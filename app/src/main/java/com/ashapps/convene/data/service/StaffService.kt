@@ -1,6 +1,7 @@
 package com.ashapps.convene.data.service
 
 import com.ashapps.convene.data.model.*
+import com.ashapps.convene.data.remote.toVerticalOrNull
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,6 +14,7 @@ interface StaffService {
         category: StaffCategory? = null,
         orgId: String? = null,
     ): List<StaffMember>
+    suspend fun getMember(id: UUID): StaffMember
     suspend fun saveMember(member: StaffMember): StaffSaveResult
     suspend fun deleteMember(id: UUID)
     suspend fun assignments(target: StatusTarget): List<StaffAssignment>
@@ -29,8 +31,8 @@ class MockStaffService @Inject constructor() : StaffService {
             "Meera S.",
             "meera@amrita.edu",
             "+91 90000 00001",
-            StaffCategory.COLLEGE_STAFF,
-            listOf(
+            StaffCategory.FACULTY,
+            memberships = listOf(
                 StaffOrgMembership(Vertical.HALL, StaffOrgRole.ADMIN),
                 StaffOrgMembership(Vertical.PR, StaffOrgRole.MEMBER),
             ),
@@ -41,7 +43,7 @@ class MockStaffService @Inject constructor() : StaffService {
             "ravi@student.amrita.edu",
             "+91 90000 00002",
             StaffCategory.STUDENT,
-            listOf(
+            memberships = listOf(
                 StaffOrgMembership(Vertical.HALL),
                 StaffOrgMembership(Vertical.TRANSPORT),
             ),
@@ -52,7 +54,7 @@ class MockStaffService @Inject constructor() : StaffService {
             "anita@vendor.example",
             null,
             StaffCategory.OTHER,
-            listOf(StaffOrgMembership(Vertical.FOOD)),
+            memberships = listOf(StaffOrgMembership(Vertical.FOOD)),
         ),
     )
     private val storedAssignments = mutableListOf(
@@ -74,10 +76,21 @@ class MockStaffService @Inject constructor() : StaffService {
     override suspend fun listMembers(query: String?, category: StaffCategory?, orgId: String?) = lock.withLock {
         DebugMockLatency.maybeDelay(180)
         val q = query.orEmpty().trim()
+        val orgVertical = orgId
+            ?.let { com.ashapps.convene.data.remote.OrgCatalog.byOrgId[it] }
+            ?.apiValue
+            ?.let { slug -> slug.toVerticalOrNull() }
         members.filter { category == null || it.category == category }
+            .filter { orgVertical == null || orgVertical in it.verticals }
             .filter { q.isBlank() || it.name.contains(q, true) || it.email.contains(q, true) }
             .sortedBy { it.name.lowercase() }
     }
+
+    override suspend fun getMember(id: UUID): StaffMember = lock.withLock {
+        DebugMockLatency.maybeDelay(120)
+        members.first { it.id == id }
+    }
+
     override suspend fun saveMember(member: StaffMember): StaffSaveResult = lock.withLock {
         DebugMockLatency.maybeDelay(180)
         require(members.none { it.id != member.id && it.email.equals(member.email, true) }) { "A staff member with this email already exists." }

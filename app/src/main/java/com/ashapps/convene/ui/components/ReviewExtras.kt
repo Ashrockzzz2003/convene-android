@@ -60,6 +60,7 @@ fun ReviewCommentComposer(
 fun ReviewCommentCard(
     author: String,
     body: String,
+    authorEmail: String? = null,
     versionLabel: String? = null,
     onEdit: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
@@ -74,7 +75,16 @@ fun ReviewCommentCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 InitialsAvatar(author)
                 Spacer(Modifier.width(ConveneSpacing.sm))
-                Text(author, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(author, style = MaterialTheme.typography.titleSmall)
+                    authorEmail?.takeIf { it.isNotBlank() }?.let { email ->
+                        Text(
+                            email,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 versionLabel?.let {
                     Text(
                         it,
@@ -103,7 +113,19 @@ data class WorkflowTimelineEvent(
     val title: String,
     val detail: String? = null,
     val timestamp: String? = null,
+    val actor: String? = null,
 )
+
+fun actorCaption(name: String?, email: String?): String? {
+    val n = name?.trim()?.takeIf { it.isNotEmpty() }
+    val e = email?.trim()?.takeIf { it.isNotEmpty() }
+    return when {
+        n != null && e != null -> "$n · $e"
+        n != null -> n
+        e != null -> e
+        else -> null
+    }
+}
 
 @Composable
 fun WorkflowTimeline(
@@ -137,6 +159,9 @@ fun WorkflowTimeline(
                     Text(event.title, style = MaterialTheme.typography.titleSmall)
                     event.detail?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    event.actor?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     event.timestamp?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

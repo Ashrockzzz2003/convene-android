@@ -3,6 +3,7 @@ package com.ashapps.convene.data.model
 import java.util.UUID
 
 enum class AccommodationRoomType { SINGLE, TWIN, TRIPLE, DORMITORY, SUITE }
+enum class AccommodationRoomGender { MALE, FEMALE }
 enum class AccommodationPoolStatus { READY, FILLING_FAST, FULL, ATTENTION }
 data class AccommodationGuest(
     val id: UUID = UUID.randomUUID(),
@@ -17,7 +18,10 @@ data class RoomAllotment(
     val notes: String? = null,
     val checkInAt: Long? = null,
     val checkOutAt: Long? = null,
-)
+) {
+    fun isActive(now: Long = System.currentTimeMillis()): Boolean =
+        checkOutAt == null || checkOutAt >= now
+}
 data class AccommodationRoom(
     val id: UUID,
     val number: String,
@@ -25,6 +29,8 @@ data class AccommodationRoom(
     val type: AccommodationRoomType,
     val capacity: Int,
     val notes: String = "",
+    val gender: AccommodationRoomGender? = null,
+    val ac: Boolean? = null,
     val allotments: List<RoomAllotment> = emptyList(),
 ) {
     val availableBeds get() = (capacity - allotments.size).coerceAtLeast(0)
@@ -35,6 +41,13 @@ data class AccommodationRoomDraft(
     val type: AccommodationRoomType = AccommodationRoomType.TWIN,
     val capacity: Int = 2,
     val notes: String = "",
+    val gender: AccommodationRoomGender? = null,
+    val ac: Boolean? = null,
+)
+
+data class AccommodationPoolDraft(
+    val name: String,
+    val location: String,
 )
 data class AccommodationPool(
     val id: UUID,
@@ -75,11 +88,23 @@ data class AccommodationAllotResult(
     val provisionalPassword: String? = null,
 )
 
+/** Hosted conference stay window (API rejects dates outside this range). */
+val CONFERENCE_STAY_START_MS: Long = java.time.Instant.parse("2026-12-01T00:00:00Z").toEpochMilli()
+val CONFERENCE_STAY_END_MS: Long = java.time.Instant.parse("2026-12-08T00:00:00Z").toEpochMilli()
+
 fun defaultStayWindow(
     checkInOffsetMs: Long = 86_400_000L,
     nights: Int = 3,
 ): Pair<Long, Long> {
-    val checkIn = System.currentTimeMillis() + checkInOffsetMs
-    val checkOut = checkIn + nights * 86_400_000L
+    val nightMs = 86_400_000L
+    val proposedIn = System.currentTimeMillis() + checkInOffsetMs
+    val latestIn = CONFERENCE_STAY_END_MS - nights * nightMs
+    val checkIn = proposedIn.coerceIn(CONFERENCE_STAY_START_MS, latestIn.coerceAtLeast(CONFERENCE_STAY_START_MS))
+    val checkOut = (checkIn + nights * nightMs).coerceAtMost(CONFERENCE_STAY_END_MS)
     return checkIn to checkOut
 }
+
+fun conferenceStayPresets(): List<Pair<String, Pair<Long, Long>>> = listOf(
+    "1–4 Dec" to (CONFERENCE_STAY_START_MS to CONFERENCE_STAY_START_MS + 3 * 86_400_000L),
+    "1–8 Dec" to (CONFERENCE_STAY_START_MS to CONFERENCE_STAY_END_MS),
+)

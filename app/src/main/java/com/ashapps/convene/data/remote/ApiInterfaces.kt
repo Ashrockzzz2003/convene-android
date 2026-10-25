@@ -35,6 +35,9 @@ interface VenueApi {
         @Path("id") id: String,
         @Body body: PatchVenueRequest,
     ): Response<ApiEnvelope<ApiVenueDto>>
+
+    @DELETE("venue/{id}")
+    suspend fun hideVenue(@Path("id") id: String): Response<ApiEnvelope<ApiVenueDto>>
 }
 
 interface StaffAllotmentApi {
@@ -152,6 +155,24 @@ interface AccommodationApi {
     suspend fun createPool(
         @Body body: CreateAccommodationPoolRequest,
     ): Response<ApiEnvelope<ApiAccommodationPoolDto>>
+
+    @PATCH("accommodation/pool/{id}")
+    suspend fun updatePool(
+        @Path("id") id: String,
+        @Body body: PatchAccommodationPoolRequest,
+    ): Response<ApiEnvelope<ApiAccommodationPoolDto>>
+
+    @DELETE("accommodation/pool/{id}")
+    suspend fun deletePool(
+        @Path("id") id: String,
+    ): Response<ApiEnvelope<DeleteResultData>>
+
+    @POST("accommodation/pool/{id}/rooms/{roomId}/move")
+    suspend fun moveRoom(
+        @Path("id") poolId: String,
+        @Path("roomId") roomId: String,
+        @Body body: MoveAccommodationRoomRequest,
+    ): Response<ApiEnvelope<ApiAccommodationRoomDto>>
 
     @GET("accommodation/pool/{id}/rooms")
     suspend fun listRooms(
@@ -409,6 +430,9 @@ interface ProcurementApi {
     @GET("procurement")
     suspend fun list(): Response<ApiEnvelope<List<ApiProcurementDto>>>
 
+    @GET("procurement/summary")
+    suspend fun summary(): Response<ApiEnvelope<ApiProcurementSummaryDto>>
+
     @POST("procurement")
     suspend fun create(@Body body: CreateProcurementRequest): Response<ApiEnvelope<ApiProcurementDto>>
 
@@ -438,6 +462,18 @@ interface ProcurementApi {
 
     @POST("procurement/{id}/cancel")
     suspend fun cancel(@Path("id") id: String): Response<ApiEnvelope<ApiProcurementDto>>
+
+    @POST("procurement/{id}/dispatch")
+    suspend fun dispatch(
+        @Path("id") id: String,
+        @Body body: DispatchAmountRequest,
+    ): Response<ApiEnvelope<ApiProcurementDto>>
+
+    @POST("procurement/{id}/undispatch")
+    suspend fun undispatch(
+        @Path("id") id: String,
+        @Body body: DispatchAmountRequest,
+    ): Response<ApiEnvelope<ApiProcurementDto>>
 
     @GET("procurement/{id}/comment")
     suspend fun listComments(@Path("id") id: String): Response<ApiEnvelope<List<ApiProcurementCommentDto>>>
@@ -475,6 +511,23 @@ interface ProcurementApi {
     @GET("procurement/bill/{billId}")
     suspend fun getBill(@Path("billId") billId: String): Response<ApiEnvelope<ApiProcurementBillDto>>
 
+    @GET("procurement/bill/{lineageId}/versions")
+    suspend fun listBillVersions(
+        @Path("lineageId") lineageId: String,
+    ): Response<ApiEnvelope<List<ApiProcurementBillDto>>>
+
+    @POST("procurement/bill/{lineageId}/file/presign")
+    suspend fun presignBillFile(
+        @Path("lineageId") lineageId: String,
+        @Body body: PresignBillRequest,
+    ): Response<ApiEnvelope<PresignBillResponse>>
+
+    @POST("procurement/bill/{lineageId}/file/confirm")
+    suspend fun confirmBillFile(
+        @Path("lineageId") lineageId: String,
+        @Body body: ConfirmBillRequest,
+    ): Response<ApiEnvelope<ApiProcurementBillDto>>
+
     @POST("procurement/bill/{billId}/submit")
     suspend fun submitBill(
         @Path("billId") billId: String,
@@ -492,5 +545,19 @@ interface ProcurementApi {
 
     @retrofit2.http.DELETE("procurement/bill/{billId}")
     suspend fun deleteBill(@Path("billId") billId: String): Response<ApiEnvelope<DeleteResultData>>
+}
+
+interface UsersApi {
+    @GET("users/registrations")
+    suspend fun listRegistrations(
+        @Query("q") q: String? = null,
+        @Query("status") status: String? = null,
+    ): Response<ApiEnvelope<RegistrationListData>>
+
+    @POST("users/sync")
+    suspend fun sync(): Response<ApiEnvelope<ApiSyncReportDto>>
+
+    @GET("users/revenue")
+    suspend fun revenue(): Response<ApiEnvelope<ApiRevenueDto>>
 }
 

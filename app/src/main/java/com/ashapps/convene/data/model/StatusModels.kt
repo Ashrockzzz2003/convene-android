@@ -29,6 +29,7 @@ data class StatusUpdateEntry(
     val orgId: String? = null,
     val authorUserId: String? = null,
     val authorName: String? = null,
+    val authorEmail: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
 )

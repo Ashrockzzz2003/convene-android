@@ -73,6 +73,8 @@ data class CabRequest(
     val id: UUID = UUID.randomUUID(),
     val guestName: String,
     val guestEmail: String? = null,
+    val guestType: StaffCategory? = null,
+    val conferenceRole: ConferenceRole? = null,
     val notes: String? = null,
     val orgId: String? = null,
     val status: TransportDerivedStatus = TransportDerivedStatus.OPEN,

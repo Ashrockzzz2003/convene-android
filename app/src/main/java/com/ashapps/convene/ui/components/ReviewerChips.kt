@@ -83,7 +83,7 @@ fun ReviewerMiniChip(
     }
     val colors = tone.colors()
     val kindLabel = when (reviewer.kind) {
-        ApprovalReviewerKind.PR_ADMIN -> "PR"
+        ApprovalReviewerKind.PR_ADMIN -> "Design"
         ApprovalReviewerKind.MANDATORY -> "req"
         ApprovalReviewerKind.OPTIONAL -> "opt"
         ApprovalReviewerKind.UNKNOWN -> ""
@@ -105,6 +105,13 @@ fun ReviewerMiniChip(
                     reviewer.name.ifBlank { reviewer.userId.toString().take(8) },
                     style = MaterialTheme.typography.labelLarge,
                 )
+                reviewer.email?.takeIf { it.isNotBlank() }?.let { email ->
+                    Text(
+                        email,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.content.copy(alpha = 0.78f),
+                    )
+                }
                 Text(
                     buildString {
                         if (kindLabel.isNotBlank()) append(kindLabel)

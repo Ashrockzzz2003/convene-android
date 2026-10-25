@@ -67,6 +67,7 @@ fun StatusTimelineEditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<StatusUpdateEntry?>(null) }
     var categoryFilter by remember { mutableStateOf<StatusCategory?>(null) }
     LaunchedEffect(type, id) { viewModel.load(type, id) }
 
@@ -120,6 +121,11 @@ fun StatusTimelineEditorScreen(
                     entry = entry,
                     isLatest = index == 0,
                     showConnector = index != visible.lastIndex,
+                    onEdit = if (viewModel.canEdit(entry)) {
+                        { editing = entry }
+                    } else {
+                        null
+                    },
                     onDelete = if (state.canWrite && entry.source == StatusSource.MANUAL) {
                         { viewModel.delete(entry) }
                     } else {
@@ -174,6 +180,40 @@ fun StatusTimelineEditorScreen(
             }
         }
     }
+
+    editing?.let { entry ->
+        ConveneModalBottomSheet(onDismissRequest = { editing = null }) {
+            var message by remember(entry.id) { mutableStateOf(entry.message) }
+            var category by remember(entry.id) { mutableStateOf(entry.category) }
+            FormSheetColumn {
+                Text("Edit status update", style = MaterialTheme.typography.headlineSmall)
+                OutlinedTextField(
+                    message,
+                    { message = it },
+                    Modifier.fillMaxWidth(),
+                    label = { Text("Message") },
+                    minLines = 3,
+                )
+                Text("Category", style = MaterialTheme.typography.labelLarge)
+                ChoiceChips(
+                    options = StatusCategory.entries,
+                    selected = category,
+                    onSelect = { category = it },
+                    label = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                )
+                Button(
+                    {
+                        viewModel.update(entry, message, category)
+                        editing = null
+                    },
+                    enabled = message.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Save") }
+                TextButton({ editing = null }, Modifier.fillMaxWidth()) { Text("Cancel") }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -181,6 +221,7 @@ private fun StatusTimelineCard(
     entry: StatusUpdateEntry,
     isLatest: Boolean,
     showConnector: Boolean,
+    onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?,
 ) {
     val tone = entry.category.tone()
@@ -247,20 +288,33 @@ private fun StatusTimelineCard(
                     Text(
                         buildString {
                             append(entry.authorName ?: "Convene")
+                            entry.authorEmail?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
                             if (entry.source == StatusSource.AI_GENERATED) append(" · AI")
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    onDelete?.let { delete ->
-                        Text(
-                            "Delete",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier
-                                .clickable(onClick = delete)
-                                .padding(vertical = 2.dp),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.md)) {
+                        onEdit?.let { edit ->
+                            Text(
+                                "Edit",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clickable(onClick = edit)
+                                    .padding(vertical = 2.dp),
+                            )
+                        }
+                        onDelete?.let { delete ->
+                            Text(
+                                "Delete",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .clickable(onClick = delete)
+                                    .padding(vertical = 2.dp),
+                            )
+                        }
                     }
                 }
             }

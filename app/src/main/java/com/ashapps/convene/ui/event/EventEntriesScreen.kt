@@ -52,6 +52,7 @@ import com.ashapps.convene.ui.components.DetailMetricTile
 import com.ashapps.convene.ui.components.DetailPrimaryAction
 import com.ashapps.convene.ui.components.EmptyState
 import com.ashapps.convene.ui.components.EnumFilterChips
+import com.ashapps.convene.ui.components.FilterChipRow
 import com.ashapps.convene.ui.components.ExpressiveGroupHeader
 import com.ashapps.convene.ui.components.FormSheetColumn
 import com.ashapps.convene.ui.components.InitialsAvatar
@@ -77,6 +78,7 @@ fun EventEntriesScreen(
     onBack: () -> Unit,
     onAddWalkIn: (EventEntryDraft) -> Unit,
     onAddRegistered: (List<UUID>, String?) -> Unit,
+    onRegisterAttendee: (String, String, String?) -> Unit,
     onUpdate: (UUID, EventEntryDraft) -> Unit,
     onRemove: (UUID) -> Unit,
     onRefresh: () -> Job? = { null },
@@ -85,10 +87,13 @@ fun EventEntriesScreen(
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<EventEntry?>(null) }
     var kindFilter by remember { mutableStateOf<EntryKind?>(null) }
+    var showExpected by remember { mutableStateOf(false) }
     var orgFilter by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     val registered = entries.count { it.kind == EntryKind.REGISTERED }
     val walkIn = entries.count { it.kind == EntryKind.AD_HOC }
+    val enteredIds = remember(entries) { entries.mapNotNull { it.registeredAttendeeId }.toSet() }
+    val expected = remember(roster, enteredIds) { roster.filterNot { it.id in enteredIds } }
 
     val orgOptions = remember(entries) {
         entries.mapNotNull { it.normalizedOrg() }
@@ -146,11 +151,20 @@ fun EventEntriesScreen(
             item {
                 DetailMetricRow {
                     DetailMetricTile("Total", entries.size.toString(), StatusTone.Info)
-                    DetailMetricTile("Registered", registered.toString(), StatusTone.Positive)
+                    DetailMetricTile("Expected", expected.size.toString(), StatusTone.Neutral)
                     DetailMetricTile("Walk-in", walkIn.toString(), StatusTone.Attention)
                 }
             }
             item { SearchField(search, { search = it }, "Name, organization, email") }
+            item {
+                FilterChipRow {
+                    androidx.compose.material3.FilterChip(
+                        selected = showExpected,
+                        onClick = { showExpected = !showExpected },
+                        label = { Text("Expected (${expected.size})") },
+                    )
+                }
+            }
             item {
                 EnumFilterChips(
                     options = EntryKind.entries,
@@ -175,6 +189,36 @@ fun EventEntriesScreen(
                         label = { it },
                         allLabel = "All orgs",
                     )
+                }
+            }
+            if (showExpected) {
+                if (expected.isEmpty()) {
+                    item { EmptyState("Nobody is still expected — everyone on the roster is in.") }
+                } else {
+                    itemsIndexed(expected, key = { _, a -> "exp-${a.id}" }) { _, attendee ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(
+                                Modifier.padding(ConveneSpacing.lg),
+                                horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                InitialsAvatar(attendee.name)
+                                Column(Modifier.weight(1f)) {
+                                    Text(attendee.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        listOfNotNull(attendee.organization, attendee.email).joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TonalStatusChip("Expected", StatusTone.Neutral)
+                            }
+                        }
+                    }
                 }
             }
             groups.forEach { group ->
@@ -220,6 +264,10 @@ fun EventEntriesScreen(
                 onAddRegistered = { ids, note ->
                     onAddRegistered(ids, note)
                     showAdd = false
+                },
+                onRegisterAttendee = { name, email, org, addAnother ->
+                    onRegisterAttendee(name, email, org)
+                    if (!addAnother) showAdd = false
                 },
             )
         }
@@ -305,7 +353,10 @@ private fun EntryCard(
             Row(horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.sm)) {
                 TextButton(onClick = onEdit) { Text("Edit") }
                 TextButton(onClick = onRemove) {
-                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                    Text(
+                        if (entry.kind == EntryKind.REGISTERED) "Undo check-in" else "Remove walk-in",
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         }
@@ -318,16 +369,17 @@ private fun AddEntrySheet(
     enteredIds: Set<UUID>,
     onAddWalkIn: (EventEntryDraft) -> Unit,
     onAddRegistered: (List<UUID>, String?) -> Unit,
+    onRegisterAttendee: (String, String, String?, Boolean) -> Unit,
 ) {
     var tab by remember { mutableIntStateOf(0) }
     FormSheetColumn {
         Text("Add entry", style = MaterialTheme.typography.headlineSmall)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf("Registered", "Walk-in").forEachIndexed { index, label ->
+            listOf("Check-in", "Walk-in", "Attendee").forEachIndexed { index, label ->
                 SegmentedButton(
                     selected = index == tab,
                     onClick = { tab = index },
-                    shape = SegmentedButtonDefaults.itemShape(index, 2),
+                    shape = SegmentedButtonDefaults.itemShape(index, 3),
                 ) { Text(label) }
             }
         }
@@ -369,8 +421,10 @@ private fun AddEntrySheet(
                     enabled = selected.isNotEmpty(),
                 )
             }
-        } else {
+        } else if (tab == 1) {
             EventEntrySheet(title = "Add walk-in", submitLabel = "Check in", onAdd = onAddWalkIn)
+        } else {
+            RegisterAttendeeSheet(onRegister = onRegisterAttendee)
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -436,6 +490,44 @@ private fun EventEntrySheet(
             enabled = name.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(submitLabel) }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun RegisterAttendeeSheet(
+    onRegister: (String, String, String?, Boolean) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var org by remember { mutableStateOf("") }
+    var addAnother by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Add attendee", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Adds them to the roster and checks them in.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") })
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") })
+        OutlinedTextField(org, { org = it }, Modifier.fillMaxWidth(), label = { Text("Organization") })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = addAnother, onCheckedChange = { addAnother = it })
+            Text("Register & add another", style = MaterialTheme.typography.bodyMedium)
+        }
+        Button(
+            {
+                onRegister(name.trim(), email.trim(), org.trim().ifBlank { null }, addAnother)
+                if (addAnother) {
+                    name = ""
+                    email = ""
+                    org = ""
+                }
+            },
+            enabled = name.isNotBlank() && email.contains('@'),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Add and check in") }
         Spacer(Modifier.height(8.dp))
     }
 }

@@ -4,12 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ashapps.convene.api.ApiException
 import com.ashapps.convene.data.model.AccommodationPool
+import com.ashapps.convene.data.model.AccommodationPoolDraft
 import com.ashapps.convene.data.model.AccommodationRoomDraft
 import com.ashapps.convene.data.model.BedAllotDraft
-import com.ashapps.convene.data.model.SelfAccommodationState
-import com.ashapps.convene.data.model.SelfAccommodationStatus
-import com.ashapps.convene.data.model.StayRequestDraft
-import com.ashapps.convene.data.model.defaultStayWindow
 import com.ashapps.convene.data.service.AccommodationService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
@@ -21,7 +18,6 @@ import kotlinx.coroutines.launch
 
 data class StayUiState(
     val pools: List<AccommodationPool> = emptyList(),
-    val myStay: SelfAccommodationStatus = SelfAccommodationStatus(SelfAccommodationState.NOT_REQUESTED),
     val loading: Boolean = true,
     val errorMessage: String? = null,
     val provisionalPassword: String? = null,
@@ -44,7 +40,6 @@ class StayViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     pools = service.fetchPools(),
-                    myStay = service.fetchMyStatus(),
                     loading = false,
                 )
             }
@@ -59,17 +54,58 @@ class StayViewModel @Inject constructor(
         }
     }
 
-    fun requestStay(draft: StayRequestDraft = defaultStayDraft()) = viewModelScope.launch {
+    fun updatePool(id: UUID, draft: AccommodationPoolDraft, onDone: () -> Unit = {}) =
+        viewModelScope.launch {
+            _state.update { it.copy(errorMessage = null) }
+            try {
+                service.updatePool(id, draft)
+                refresh()
+                onDone()
+            } catch (error: ApiException) {
+                _state.update { it.copy(errorMessage = error.failure.userMessage) }
+            } catch (_: Exception) {
+                _state.update { it.copy(errorMessage = "Couldn’t update pool.") }
+            }
+        }
+
+    fun deletePool(id: UUID, onDone: () -> Unit = {}) = viewModelScope.launch {
         _state.update { it.copy(errorMessage = null) }
         try {
-            service.requestStay(draft)
+            service.deletePool(id)
+            refresh()
+            onDone()
+        } catch (error: ApiException) {
+            _state.update { it.copy(errorMessage = error.failure.userMessage) }
+        } catch (_: Exception) {
+            _state.update { it.copy(errorMessage = "Couldn’t delete pool.") }
+        }
+    }
+
+    fun createPool(draft: AccommodationPoolDraft) = viewModelScope.launch {
+        _state.update { it.copy(errorMessage = null) }
+        try {
+            service.createPool(draft)
             refresh()
         } catch (error: ApiException) {
             _state.update { it.copy(errorMessage = error.failure.userMessage) }
         } catch (_: Exception) {
-            _state.update { it.copy(errorMessage = "Couldn’t submit stay request.") }
+            _state.update { it.copy(errorMessage = "Couldn’t create pool.") }
         }
     }
+
+    fun moveRoom(poolId: UUID, roomId: UUID, destinationPoolId: UUID, onDone: () -> Unit = {}) =
+        viewModelScope.launch {
+            _state.update { it.copy(errorMessage = null) }
+            try {
+                service.moveRoom(poolId, roomId, destinationPoolId)
+                refresh()
+                onDone()
+            } catch (error: ApiException) {
+                _state.update { it.copy(errorMessage = error.failure.userMessage) }
+            } catch (_: Exception) {
+                _state.update { it.copy(errorMessage = "Couldn’t move room.") }
+            }
+        }
 
     fun saveRoomDraft(poolId: UUID, draft: AccommodationRoomDraft, existingId: UUID? = null) =
         viewModelScope.launch {
@@ -129,10 +165,5 @@ class StayViewModel @Inject constructor(
 
     fun dismissProvisionalPassword() {
         _state.update { it.copy(provisionalPassword = null) }
-    }
-
-    private fun defaultStayDraft(): StayRequestDraft {
-        val (checkIn, checkOut) = defaultStayWindow()
-        return StayRequestDraft(checkInAt = checkIn, checkOutAt = checkOut)
     }
 }

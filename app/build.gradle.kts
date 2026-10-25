@@ -8,6 +8,12 @@ plugins {
 
 import java.util.Properties
 
+/** Cloud Run DEV — web `HOSTED_API` / agent fallback. */
+val hostedDevApi = "https://convene-api-u4i6xemyda-uc.a.run.app/api/v1/"
+
+/** Cloud Run PROD — web `convene-api-prod` in agent/origin.mjs. */
+val hostedProdApi = "https://convene-api-prod-296465730011.us-central1.run.app/api/v1/"
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -25,15 +31,14 @@ android {
         applicationId = "com.ashapps.convene"
         minSdk = 33
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 5
+        versionName = "1.0.4"
 
         testInstrumentationRunner = "com.ashapps.convene.HiltTestRunner"
 
         // Live API by default. Instrumented tests override via TestApiFlagsModule.
         buildConfigField("boolean", "USE_MOCK_API", "false")
-        // Temporary default: local API (emulator → host). `hosted` flavor keeps Cloud Run.
-        // See .agents/handoffs/hosted-backend.md.
+        // local* emulator → host. hostedDebug / release override below.
         buildConfigField(
             "String",
             "API_BASE_URL",
@@ -46,16 +51,13 @@ android {
     productFlavors {
         create("local") {
             dimension = "backend"
-            isDefault = true
             // Inherits local URL from defaultConfig.
         }
         create("hosted") {
             dimension = "backend"
-            buildConfigField(
-                "String",
-                "API_BASE_URL",
-                "\"https://convene-api-u4i6xemyda-uc.a.run.app/api/v1/\"",
-            )
+            isDefault = true
+            // hostedDebug → Cloud Run DEV (same origin as web vite HOSTED_API).
+            buildConfigField("String", "API_BASE_URL", "\"$hostedDevApi\"")
             buildConfigField("boolean", "REWRITE_PRESIGNED_LOOPBACK", "false")
         }
     }
@@ -74,6 +76,9 @@ android {
 
     buildTypes {
         release {
+            // Play / release → Cloud Run PROD (overrides hosted DEV).
+            buildConfigField("String", "API_BASE_URL", "\"$hostedProdApi\"")
+            buildConfigField("boolean", "REWRITE_PRESIGNED_LOOPBACK", "false")
             optimization {
                 enable = true
             }

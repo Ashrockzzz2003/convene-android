@@ -22,6 +22,8 @@ data class HubUiState(
     val venues: List<Venue> = emptyList(),
     val events: List<HubEventItem> = emptyList(),
     val query: String = "",
+    val includeHidden: Boolean = false,
+    val snackbar: String? = null,
     val refreshing: Boolean = true,
     val saving: Boolean = false,
     val saveError: String? = null,
@@ -41,12 +43,20 @@ class HubViewModel @Inject constructor(
 
     fun search(query: String) = _state.update { it.copy(query = query) }
 
+    fun setIncludeHidden(includeHidden: Boolean) {
+        _state.update { it.copy(includeHidden = includeHidden) }
+        load()
+    }
+
+    fun dismissSnackbar() = _state.update { it.copy(snackbar = null) }
+
     fun load() = viewModelScope.launch {
+        val hidden = _state.value.includeHidden
         _state.update { it.copy(refreshing = true, saveError = null) }
         try {
             _state.update {
                 it.copy(
-                    venues = venues.fetchVenues(),
+                    venues = venues.fetchVenues(includeHidden = hidden),
                     events = events.fetchEvents(),
                     refreshing = false,
                 )
@@ -180,6 +190,38 @@ class HubViewModel @Inject constructor(
                 _state.update { it.copy(saving = false) }
             }
         }
+
+    fun hideVenue(id: UUID, onSuccess: () -> Unit = {}) = viewModelScope.launch {
+        _state.update { it.copy(saving = true, saveError = null) }
+        try {
+            venues.hideVenue(id)
+            load()
+            _state.update { it.copy(snackbar = "Venue hidden") }
+            onSuccess()
+        } catch (error: ApiException) {
+            _state.update { it.copy(saveError = error.failure.userMessage) }
+        } catch (_: Exception) {
+            _state.update { it.copy(saveError = "Couldn’t hide venue.") }
+        } finally {
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    fun showVenue(id: UUID, onSuccess: () -> Unit = {}) = viewModelScope.launch {
+        _state.update { it.copy(saving = true, saveError = null) }
+        try {
+            venues.showVenue(id)
+            load()
+            _state.update { it.copy(snackbar = "Venue shown on Hub") }
+            onSuccess()
+        } catch (error: ApiException) {
+            _state.update { it.copy(saveError = error.failure.userMessage) }
+        } catch (_: Exception) {
+            _state.update { it.copy(saveError = "Couldn’t show venue.") }
+        } finally {
+            _state.update { it.copy(saving = false) }
+        }
+    }
 
     fun updateVenue(id: UUID, draft: VenueDraft, onSuccess: () -> Unit = {}) = viewModelScope.launch {
         _state.update { it.copy(saving = true, saveError = null) }

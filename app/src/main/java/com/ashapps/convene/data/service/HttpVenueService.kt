@@ -36,20 +36,22 @@ class HttpVenueService @Inject constructor(
     private val api: ApiHandler,
 ) : VenueService {
 
-    override suspend fun fetchVenues(): List<Venue> {
+    override suspend fun fetchVenues(includeHidden: Boolean): List<Venue> {
         return api.runCatching {
             val user = session.currentUser.value
             if (user == null) return@runCatching emptyList()
+            val hidden = if (includeHidden && (user.isSuper() || user.isGeneral())) true else null
 
             if (user.isSuper() || user.isGeneral()) {
-                api.unwrap(venueApi.listVenues()).venues.map { it.toVenue() }
+                api.unwrap(venueApi.listVenues(includeHidden = hidden)).venues.map { it.toVenue() }
             } else {
                 val orgIds = OrgCatalog.venueVerticals
                     .filter { user.hasVertical(it) }
                     .mapNotNull { slug -> user.orgIdFor(slug) ?: OrgCatalog.bySlug[slug] }
                     .distinct()
                 orgIds.flatMap { orgId ->
-                    api.unwrap(venueApi.listVenues(orgId = orgId)).venues.map { it.toVenue() }
+                    api.unwrap(venueApi.listVenues(orgId = orgId, includeHidden = hidden))
+                        .venues.map { it.toVenue() }
                 }.distinctBy { it.id }
             }
         }
@@ -105,6 +107,25 @@ class HttpVenueService @Inject constructor(
                         description = draft.description.trim(),
                         isHidden = draft.isHidden,
                     ),
+                ),
+            ).toVenue()
+        }
+    }
+
+    override suspend fun hideVenue(id: UUID): Venue {
+        requireCanWrite()
+        return api.runCatching {
+            api.unwrap(venueApi.hideVenue(id.toString())).toVenue()
+        }
+    }
+
+    override suspend fun showVenue(id: UUID): Venue {
+        requireCanWrite()
+        return api.runCatching {
+            api.unwrap(
+                venueApi.updateVenue(
+                    id = id.toString(),
+                    body = PatchVenueRequest(isHidden = false),
                 ),
             ).toVenue()
         }

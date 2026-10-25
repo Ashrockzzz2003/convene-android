@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.ashapps.convene.data.model.HubEventItem
 import com.ashapps.convene.data.model.Venue
 import com.ashapps.convene.data.model.VenueType
+import com.ashapps.convene.data.model.label
 import com.ashapps.convene.ui.components.MetricColumn
 import com.ashapps.convene.ui.components.StatusTone
 import com.ashapps.convene.ui.components.TonalStatusChip
@@ -50,7 +51,7 @@ fun HubCarouselCardColors() = CardDefaults.cardColors(
 fun VenueCard(venue: Venue, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.extraLarge,
         colors = HubCarouselCardColors(),
     ) {
         Column(
@@ -83,14 +84,13 @@ fun VenueCard(venue: Venue, modifier: Modifier = Modifier) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ConveneSpacing.lg),
-            ) {
-                MetricColumn("Items", venue.itemCount.toString(), Modifier.weight(1f))
-                MetricColumn("Finance", venue.financeItemCount.toString(), Modifier.weight(1f))
-                MetricColumn("Design", venue.designItemCount.toString(), Modifier.weight(1f))
-            }
+            Text(
+                "${venue.itemCount} items · ${venue.financeItemCount} finance · ${venue.designItemCount} design",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -106,7 +106,7 @@ fun NewVenueCard(
             .semantics {
                 contentDescription = if (enabled) "Create venue" else "Create venue unavailable"
             },
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = if (enabled) {
                 MaterialTheme.colorScheme.primaryContainer
@@ -364,8 +364,6 @@ fun EventListCard(
         }
     }
 }
-
-private fun VenueType.label(): String = name.replace('_', ' ')
 
 private fun VenueType.tone(): StatusTone = when (this) {
     VenueType.HALL -> StatusTone.Info

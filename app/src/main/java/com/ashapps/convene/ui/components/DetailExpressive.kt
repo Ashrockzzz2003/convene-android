@@ -198,20 +198,38 @@ fun RowScope.DetailMetricTile(
     label: String,
     value: String,
     tone: StatusTone = StatusTone.Info,
+    tintSurface: Boolean = true,
 ) {
+    val scheme = MaterialTheme.colorScheme
     val colors = tone.colors()
+    val valueColor = if (tintSurface) {
+        colors.content
+    } else {
+        when (tone) {
+            StatusTone.Positive -> scheme.secondary
+            StatusTone.Critical -> scheme.error
+            StatusTone.Attention -> scheme.tertiary
+            StatusTone.Info -> scheme.primary
+            StatusTone.Neutral -> scheme.onSurface
+        }
+    }
     Surface(
         modifier = Modifier.weight(1f),
         shape = MaterialTheme.shapes.large,
-        color = colors.container,
-        contentColor = colors.content,
+        color = if (tintSurface) colors.container else scheme.surfaceContainerHighest,
+        contentColor = if (tintSurface) colors.content else scheme.onSurfaceVariant,
     ) {
         Column(
             Modifier.padding(ConveneSpacing.md),
             verticalArrangement = Arrangement.spacedBy(ConveneSpacing.xxs),
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = valueColor,
+            )
         }
     }
 }
