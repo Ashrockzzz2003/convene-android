@@ -17,8 +17,9 @@ Android client for ACM Amrita conference operations. Guests book campus cabs and
 
 ## Related
 
-- **API** — [convene-api](https://github.com/Ashrockzzz2003/convene-api)
-- **Web** — [convene-studio](https://github.com/Ashrockzzz2003/convene-studio)
+- **API** — [Ashrockzzz2003/convene-api](https://github.com/Ashrockzzz2003/convene-api)
+- **Web** — [Ashrockzzz2003/convene-studio](https://github.com/Ashrockzzz2003/convene-studio)
+- **Android** — [Ashrockzzz2003/convene-android](https://github.com/Ashrockzzz2003/convene-android)
 
 ## Stack
 
